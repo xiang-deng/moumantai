@@ -28,3 +28,9 @@
 .page:last-child {
   scroll-snap-align: end;
 }
+
+/* Mounted-but-not-active neighbour pages are inert. Events fall through to
+ * `.track`, which is what owns the swipe. */
+.page[data-active='false'] {
+  pointer-events: none;
+}

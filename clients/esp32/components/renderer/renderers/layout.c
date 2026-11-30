@@ -1,6 +1,6 @@
 #include "render_node.h"
 #include "style_helpers.h"
-#include "action_dispatch.h"
+#include "interactive.h"
 #include "state.h"
 #include "design_system.h"
 
@@ -63,25 +63,6 @@ static lv_align_t resolve_box_alignment(const char *alignment) {
     if (strcmp(alignment, "bottomEnd") == 0)
         return LV_ALIGN_BOTTOM_RIGHT;
     return LV_ALIGN_TOP_LEFT;
-}
-
-/* --------------------------------------------------------------------------
- * TopBar back-button click context
- * ----------------------------------------------------------------------- */
-
-typedef struct {
-    char surface_id[128];
-    char comp_id[64];
-} back_ctx_t;
-
-static void on_back_clicked(lv_event_t *e) {
-    back_ctx_t *bctx = (back_ctx_t *)lv_event_get_user_data(e);
-    if (bctx)
-        action_dispatch_back(bctx->surface_id, bctx->comp_id);
-}
-
-static void on_back_deleted(lv_event_t *e) {
-    free(lv_event_get_user_data(e));
 }
 
 /* --------------------------------------------------------------------------
@@ -314,13 +295,7 @@ lv_obj_t *render_topbar(lv_obj_t *parent, const moumantai_v1_TopBarComponent *c,
         lv_obj_t *back_icon = icon_label_create(back_btn, "arrow_back", 24, THEME_ON_SURFACE);
         lv_obj_center(back_icon);
 
-        back_ctx_t *bctx = calloc(1, sizeof(back_ctx_t));
-        if (bctx) {
-            strncpy(bctx->surface_id, ctx->surface_id ? ctx->surface_id : "", sizeof(bctx->surface_id) - 1);
-            strncpy(bctx->comp_id, id ? id : "", sizeof(bctx->comp_id) - 1);
-            lv_obj_add_event_cb(back_btn, on_back_clicked, LV_EVENT_CLICKED, bctx);
-            lv_obj_add_event_cb(back_btn, on_back_deleted, LV_EVENT_DELETE, bctx);
-        }
+        wire_action(back_btn, &c->navigation_action, id, ctx, LV_EVENT_CLICKED);
     }
 
     if (c->has_title) {

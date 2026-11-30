@@ -53,14 +53,17 @@ enum AppVariant {
 // Chat + voice + lifecycle
 // ---------------------------------------------------------------------------
 
-// User-message lifecycle status. Only meaningful on user rows; assistant /
-// system rows are always TURN_STATUS_COMPLETED.
+// Turn lifecycle. Carried per scope (`ChatSnapshot` / `ChatDelta`
+// `turn_status`) and per row (`ChatWindowEntry.status`, set only on a
+// UI-action row and on a user row whose turn did not succeed).
 enum TurnStatus {
   TURN_STATUS_UNSPECIFIED = 0;
+  // Not emitted by this host.
   TURN_STATUS_PENDING = 1;
   TURN_STATUS_RUNNING = 2;
   TURN_STATUS_COMPLETED = 3;
   TURN_STATUS_FAILED = 4;
+  // Not emitted by this host.
   TURN_STATUS_TIMED_OUT = 5;
   TURN_STATUS_ABORTED = 6;
 }
@@ -93,10 +96,13 @@ enum AudioFormat {
 // Errors
 // ---------------------------------------------------------------------------
 
-// Defined protocol error codes. Every code has a matching close code in `CloseCode`.
+// Defined protocol error codes. UNKNOWN_SESSION through FRAME_TOO_LARGE mirror
+// a `CloseCode` of the same name; SESSION_BUSY and STALE_CONVERSATION have
+// none. A refusal with no specific code is UNSPECIFIED.
 enum ProtocolErrorCode {
   PROTOCOL_ERROR_CODE_UNSPECIFIED = 0;
   // Client sent a non-hello frame for a sessionId the server doesn't know.
+  // Not emitted by this host: every hello opens a fresh session.
   PROTOCOL_ERROR_CODE_UNKNOWN_SESSION = 1;
   // A second socket tried to bind the same sessionId.
   PROTOCOL_ERROR_CODE_SESSION_IN_USE = 2;
@@ -105,6 +111,7 @@ enum ProtocolErrorCode {
   // Too many user turns / binary frames per unit time.
   PROTOCOL_ERROR_CODE_RATE_LIMITED = 4;
   // Server is currently processing the maximum queued turns for this session.
+  // Not emitted by this host.
   PROTOCOL_ERROR_CODE_SESSION_BUSY = 5;
   // Frame size / component count exceeded server caps.
   PROTOCOL_ERROR_CODE_FRAME_TOO_LARGE = 6;
@@ -128,6 +135,27 @@ enum CloseCode {
   // code from its own deviceId) and keep retrying — approval flips a server
   // flag and the next reconnect succeeds. Not fatal: do not stop reconnecting.
   CLOSE_CODE_PAIRING_REQUIRED = 4008;
+}
+
+// ---------------------------------------------------------------------------
+// UI actions
+// ---------------------------------------------------------------------------
+
+// How one UI-action tap ended. Closed set: every value needs coordinated
+// client handling (a modal, a retry toast, a chat hand-off).
+enum UiActionStatus {
+  UI_ACTION_STATUS_UNSPECIFIED = 0;
+  // The tool ran and the face was refreshed.
+  UI_ACTION_STATUS_OK = 1;
+  // The tool needs values the tap did not carry; `UiActionResult.fields` and
+  // `json_schema` describe them. Nothing ran, no tokens spent.
+  UI_ACTION_STATUS_MISSING_INPUTS = 2;
+  // The agent's queue could not absorb this tap. Retrying is safe.
+  UI_ACTION_STATUS_BUSY = 3;
+  // The tool ran and failed, or the tap named something that does not exist.
+  UI_ACTION_STATUS_ERROR = 4;
+  // The tap became a chat question; the answer arrives on the chat surface.
+  UI_ACTION_STATUS_ESCALATED = 5;
 }
 
 // ---------------------------------------------------------------------------

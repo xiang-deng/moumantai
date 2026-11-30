@@ -35,19 +35,27 @@ enum {
     TRANSPORT_EVT_APP_LIST,      /* data: moumantai_v1_AppListMsg** — receiver frees */
     TRANSPORT_EVT_FACE_LIST,     /* data: moumantai_v1_FaceListMsg** — receiver frees */
     TRANSPORT_EVT_FACE_UPDATE, /* data: moumantai_v1_FaceUpdateMsg** — receiver frees msg + components arg + data arg */
-    TRANSPORT_EVT_CHAT,        /* data: moumantai_v1_ChatMessage** — receiver frees */
     TRANSPORT_EVT_VOICE_STATE, /* data: moumantai_v1_VoiceState* (stack copy) */
     TRANSPORT_EVT_NAVIGATE,    /* data: moumantai_v1_NavigateMsg* (stack copy) */
     TRANSPORT_EVT_AUDIO_CHUNK, /* data: binary_frame_t** — heap-owned (PSRAM); receiver heap_caps_free()s the single
                                   co-allocation */
-    TRANSPORT_EVT_CHAT_WINDOW, /* data: moumantai_v1_ChatWindowMsg** — receiver frees msg + entries arg */
-    TRANSPORT_EVT_CHAT_UPDATE, /* data: moumantai_v1_ChatUpdateMsg** — receiver frees */
+    TRANSPORT_EVT_CHAT_WINDOW, /* data: chat_window_evt_t** — receiver frees `entries` and the struct */
     TRANSPORT_EVT_RESET_NOTICE,        /* data: moumantai_v1_ResetNoticeMsg* (stack copy) */
     TRANSPORT_EVT_ERROR,               /* data: moumantai_v1_ErrorMessage* (stack copy) */
     TRANSPORT_EVT_UI_ACTION_ESCALATED, /* data: ui_escalated_evt_t* (stack copy) — disposable, not replayed */
-    TRANSPORT_EVT_CHAT_HISTORY,        /* data: moumantai_v1_ChatHistoryMsg** — receiver frees msg + entries arg */
     TRANSPORT_EVT_PAIRING_REQUIRED,    /* data: NULL — server rejected this device (close 4008); not yet approved */
+    TRANSPORT_EVT_UI_ACTION_RESULT,    /* data: ui_action_result_evt_t* (stack copy) — how one tap ended */
 };
+
+/* Event payload for TRANSPORT_EVT_CHAT_WINDOW — one scope's projected chat
+ * window, from a ProjectionSnapshot or a ProjectionDelta alike: both carry the
+ * whole visible window, oldest first. Heap; the receiver frees `entries` and
+ * the struct. */
+typedef struct {
+    char scope[64];
+    moumantai_v1_ChatWindowEntry *entries;
+    int count;
+} chat_window_evt_t;
 
 /* Event payload for TRANSPORT_EVT_UI_ACTION_ESCALATED. proto_decode.c posts
  * a stack copy; receivers strcmp `scope` against their active scope and
@@ -56,6 +64,19 @@ enum {
 typedef struct {
     char scope[64];
 } ui_escalated_evt_t;
+
+/* Event payload for TRANSPORT_EVT_UI_ACTION_RESULT — the outcome of one tap.
+ * Not the wire struct: moumantai_v1_UiActionResult is ~1.3 KB of fixed
+ * buffers (16x64 field names plus a 256-byte error), and the event loop
+ * copies whatever it is handed. Its `json_schema` is not decoded at all
+ * (FT_IGNORE in nanopb.options) — the panel cannot build the modal it is for.
+ * `detail` is the only variable part the panel can show — the joined
+ * `fields` for MISSING_INPUTS, `error` for ERROR, empty otherwise. */
+typedef struct {
+    moumantai_v1_UiActionStatus status;
+    char client_command_id[MOUMANTAI_MAX_ID_LEN];
+    char detail[128];
+} ui_action_result_evt_t;
 
 /* --------------------------------------------------------------------------
  * Navigation intent (R1 of lifecycle redesign).
@@ -96,24 +117,22 @@ esp_err_t transport_send_reset_conversation(const char *scope);
 esp_err_t transport_send_audio_input(const uint8_t *pcm_data, size_t len, const char *scope, bool final);
 
 /**
- * Invoke a tool from a face's UI action. Routes through the same server
- * code path the LLM uses (executeTool → face refresh → [ui_action] transcript).
- * `client_request_id` should be a fresh UUID per dispatch — the server's
- * persistent invoke_dedup table dedupes retries on (conversation_id,
- * client_request_id). `args` is the decoded Action.args cJSON tree (from
- * state_get_action_args); NULL emits an empty Struct on the wire.
+ * Send one UI action (a component tap) as an `InvokeActionMsg`. The host runs
+ * it through the same tool path the agent uses (tool execute → face refresh →
+ * [ui_action] transcript) and answers with a `UiActionResult`.
+ * `client_command_id` should be a fresh UUID per dispatch — it is the unit of
+ * retry and dedup on the host. `inputs` is the decoded `Action.args` cJSON
+ * tree (from state_get_action_args); NULL emits an empty Struct on the wire.
  */
-esp_err_t transport_send_invoke_tool(const char *tool_name, const char *source_face_id, const char *client_request_id,
-                                     const cJSON *args);
+esp_err_t transport_send_invoke_action(const char *action_id, const char *source_face_id, const char *client_command_id,
+                                       const char *app_id, const cJSON *inputs);
 
-/* --------------------------------------------------------------------------
- * Test-only / internal helpers (kept stable for unit tests).
- * ----------------------------------------------------------------------- */
+esp_err_t transport_send_projection_snapshot_request(const char *scope);
 
-bool offline_queue_enqueue(const char *scope, const char *text, const char *client_msg_id);
-size_t offline_queue_size(void);
-bool offline_queue_peek(size_t idx, const char **out_scope, const char **out_text, const char **out_client_msg_id);
-void offline_queue_clear(void);
+/**
+ * Replay everything `transport_send_chat_input` buffered while disconnected,
+ * oldest first, stopping at the first send that fails. Called on reconnect.
+ * The ring itself is `offline_queue.h`; the backoff schedule and the
+ * reassembly cap are `transport_tuning.h`.
+ */
 void offline_queue_flush_on_connect(void);
-
-uint32_t compute_reconnect_delay_ms(int attempt, uint32_t jitter_rand);

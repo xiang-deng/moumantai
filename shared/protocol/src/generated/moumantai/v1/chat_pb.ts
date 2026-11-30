@@ -12,16 +12,21 @@ import type { ComponentDef } from "./components_pb.js";
 import { file_moumantai_v1_components } from "./components_pb.js";
 import type { AudioFormat, ChatRole, TurnStatus, VoiceStateValue } from "./enums_pb.js";
 import { file_moumantai_v1_enums } from "./enums_pb.js";
+import type { Stamp } from "./stamp_pb.js";
+import { file_moumantai_v1_stamp } from "./stamp_pb.js";
 import type { JsonObject, Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file moumantai/v1/chat.proto.
  */
 export const file_moumantai_v1_chat: GenFile = /*@__PURE__*/
-  fileDesc("Chdtb3VtYW50YWkvdjEvY2hhdC5wcm90bxIMbW91bWFudGFpLnYxIt0DCgtDaGF0TWVzc2FnZRIKCgJpZBgBIAEoCRINCgVzY29wZRgCIAEoCRIXCg9jb252ZXJzYXRpb25faWQYAyABKAkSJAoEcm9sZRgEIAEoDjIWLm1vdW1hbnRhaS52MS5DaGF0Um9sZRIMCgR0ZXh0GAUgASgJEhEKCXRpbWVzdGFtcBgGIAEoCRIaCg1jbGllbnRfbXNnX2lkGAcgASgJSACIAQESLQoGc3RhdHVzGAggASgOMhgubW91bWFudGFpLnYxLlR1cm5TdGF0dXNIAYgBARIbCg5mYWlsdXJlX3JlYXNvbhgJIAEoCUgCiAEBEhYKCWF1ZGlvX3VybBgKIAEoCUgDiAEBEi0KCXVpX2Jsb2NrcxgLIAMoCzIaLm1vdW1hbnRhaS52MS5Db21wb25lbnREZWYSHQoQb3JpZ2luX2RldmljZV9pZBgMIAEoCUgEiAEBEikKBGtpbmQYDSABKA4yFi5tb3VtYW50YWkudjEuQ2hhdEtpbmRIBYgBAUIQCg5fY2xpZW50X21zZ19pZEIJCgdfc3RhdHVzQhEKD19mYWlsdXJlX3JlYXNvbkIMCgpfYXVkaW9fdXJsQhMKEV9vcmlnaW5fZGV2aWNlX2lkQgcKBV9raW5kIvkDCg9DaGF0V2luZG93RW50cnkSCgoCaWQYASABKAkSCwoDc2VxGAIgASgDEiQKBHJvbGUYAyABKA4yFi5tb3VtYW50YWkudjEuQ2hhdFJvbGUSDAoEdGV4dBgEIAEoCRIWCgl0dXJuX21vZGUYBSABKAlIAIgBARITCgZzb3VyY2UYBiABKAlIAYgBARIwCgp0b29sX2NhbGxzGAcgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdEgCiAEBEhoKDWNsaWVudF9tc2dfaWQYCCABKAlIA4gBARItCgZzdGF0dXMYCSABKA4yGC5tb3VtYW50YWkudjEuVHVyblN0YXR1c0gEiAEBEhsKDmZhaWx1cmVfcmVhc29uGAogASgJSAWIAQESEgoKY3JlYXRlZF9hdBgLIAEoCRIdChBvcmlnaW5fZGV2aWNlX2lkGAwgASgJSAaIAQESKQoEa2luZBgNIAEoDjIWLm1vdW1hbnRhaS52MS5DaGF0S2luZEgHiAEBQgwKCl90dXJuX21vZGVCCQoHX3NvdXJjZUINCgtfdG9vbF9jYWxsc0IQCg5fY2xpZW50X21zZ19pZEIJCgdfc3RhdHVzQhEKD19mYWlsdXJlX3JlYXNvbkITChFfb3JpZ2luX2RldmljZV9pZEIHCgVfa2luZCKbAQoNQ2hhdFdpbmRvd01zZxINCgVzY29wZRgBIAEoCRIXCg9jb252ZXJzYXRpb25faWQYAiABKAkSLgoHZW50cmllcxgDIAMoCzIdLm1vdW1hbnRhaS52MS5DaGF0V2luZG93RW50cnkSKQoEa2luZBgEIAEoDjIWLm1vdW1hbnRhaS52MS5DaGF0S2luZEgAiAEBQgcKBV9raW5kIoUCCg1DaGF0VXBkYXRlTXNnEg0KBXNjb3BlGAEgASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgCIAEoCRIKCgJpZBgDIAEoCRIoCgZzdGF0dXMYBCABKA4yGC5tb3VtYW50YWkudjEuVHVyblN0YXR1cxIbCg5mYWlsdXJlX3JlYXNvbhgFIAEoCUgAiAEBEh0KEG9yaWdpbl9kZXZpY2VfaWQYBiABKAlIAYgBARIpCgRraW5kGAcgASgOMhYubW91bWFudGFpLnYxLkNoYXRLaW5kSAKIAQFCEQoPX2ZhaWx1cmVfcmVhc29uQhMKEV9vcmlnaW5fZGV2aWNlX2lkQgcKBV9raW5kIjoKClZvaWNlU3RhdGUSLAoFc3RhdGUYASABKA4yHS5tb3VtYW50YWkudjEuVm9pY2VTdGF0ZVZhbHVlIhoKClRUU1JlcXVlc3QSDAoEdGV4dBgBIAEoCSKeAQoQQXVkaW9DaHVua0hlYWRlchINCgVzY29wZRgBIAEoCRIpCgZmb3JtYXQYAiABKA4yGS5tb3VtYW50YWkudjEuQXVkaW9Gb3JtYXQSEwoLc2FtcGxlX3JhdGUYAyABKAUSDQoFZmluYWwYBCABKAgSGgoNY2xpZW50X21zZ19pZBgFIAEoCUgAiAEBQhAKDl9jbGllbnRfbXNnX2lkIqQCCglDaGF0SW5wdXQSDQoFc2NvcGUYASABKAkSDAoEdGV4dBgCIAEoCRIaCg1jbGllbnRfbXNnX2lkGAMgASgJSACIAQESIwoWb3JpZ2luX2NvbnZlcnNhdGlvbl9pZBgEIAEoCUgBiAEBEhcKCmltYWdlX2RhdGEYBSABKAxIAogBARIcCg9pbWFnZV9taW1lX3R5cGUYBiABKAlIA4gBARIpCgRraW5kGAcgASgOMhYubW91bWFudGFpLnYxLkNoYXRLaW5kSASIAQFCEAoOX2NsaWVudF9tc2dfaWRCGQoXX29yaWdpbl9jb252ZXJzYXRpb25faWRCDQoLX2ltYWdlX2RhdGFCEgoQX2ltYWdlX21pbWVfdHlwZUIHCgVfa2luZCJiChBJbWFnZUNodW5rSGVhZGVyEg0KBXNjb3BlGAEgASgJEhEKCW1pbWVfdHlwZRgCIAEoCRIaCg1jbGllbnRfbXNnX2lkGAMgASgJSACIAQFCEAoOX2NsaWVudF9tc2dfaWQidQoNRmV0Y2hPbGRlck1zZxINCgVzY29wZRgBIAEoCRISCgpiZWZvcmVfc2VxGAIgASgDEg0KBWxpbWl0GAMgASgFEikKBGtpbmQYBCABKA4yFi5tb3VtYW50YWkudjEuQ2hhdEtpbmRIAIgBAUIHCgVfa2luZCKuAQoOQ2hhdEhpc3RvcnlNc2cSDQoFc2NvcGUYASABKAkSFwoPY29udmVyc2F0aW9uX2lkGAIgASgJEi4KB2VudHJpZXMYAyADKAsyHS5tb3VtYW50YWkudjEuQ2hhdFdpbmRvd0VudHJ5EhAKCGhhc19tb3JlGAQgASgIEikKBGtpbmQYBSABKA4yFi5tb3VtYW50YWkudjEuQ2hhdEtpbmRIAIgBAUIHCgVfa2luZCKGAQoPQ2hhdFRvZG9zVXBkYXRlEg0KBXNjb3BlGAEgASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgCIAEoCRIkCgRraW5kGAMgASgOMhYubW91bWFudGFpLnYxLkNoYXRLaW5kEiUKBXRvZG9zGAQgAygLMhYubW91bWFudGFpLnYxLlRvZG9JdGVtIloKCFRvZG9JdGVtEg8KB2NvbnRlbnQYASABKAkSKAoGc3RhdHVzGAIgASgOMhgubW91bWFudGFpLnYxLlRvZG9TdGF0dXMSEwoLYWN0aXZlX2Zvcm0YAyABKAkqTAoIQ2hhdEtpbmQSGQoVQ0hBVF9LSU5EX1VOU1BFQ0lGSUVEEAASEgoOQ0hBVF9LSU5EX0NIQVQQARIRCg1DSEFUX0tJTkRfREVWEAIqegoKVG9kb1N0YXR1cxIbChdUT0RPX1NUQVRVU19VTlNQRUNJRklFRBAAEhcKE1RPRE9fU1RBVFVTX1BFTkRJTkcQARIbChdUT0RPX1NUQVRVU19JTl9QUk9HUkVTUxACEhkKFVRPRE9fU1RBVFVTX0NPTVBMRVRFRBADQhsKGWNvbS5tb3VtYW50YWkucHJvdG9jb2wudjFiBnByb3RvMw", [file_google_protobuf_struct, file_moumantai_v1_components, file_moumantai_v1_enums]);
+  fileDesc("Chdtb3VtYW50YWkvdjEvY2hhdC5wcm90bxIMbW91bWFudGFpLnYxIt0DCgtDaGF0TWVzc2FnZRIKCgJpZBgBIAEoCRINCgVzY29wZRgCIAEoCRIXCg9jb252ZXJzYXRpb25faWQYAyABKAkSJAoEcm9sZRgEIAEoDjIWLm1vdW1hbnRhaS52MS5DaGF0Um9sZRIMCgR0ZXh0GAUgASgJEhEKCXRpbWVzdGFtcBgGIAEoCRIaCg1jbGllbnRfbXNnX2lkGAcgASgJSACIAQESLQoGc3RhdHVzGAggASgOMhgubW91bWFudGFpLnYxLlR1cm5TdGF0dXNIAYgBARIbCg5mYWlsdXJlX3JlYXNvbhgJIAEoCUgCiAEBEhYKCWF1ZGlvX3VybBgKIAEoCUgDiAEBEi0KCXVpX2Jsb2NrcxgLIAMoCzIaLm1vdW1hbnRhaS52MS5Db21wb25lbnREZWYSHQoQb3JpZ2luX2RldmljZV9pZBgMIAEoCUgEiAEBEikKBGtpbmQYDSABKA4yFi5tb3VtYW50YWkudjEuQ2hhdEtpbmRIBYgBAUIQCg5fY2xpZW50X21zZ19pZEIJCgdfc3RhdHVzQhEKD19mYWlsdXJlX3JlYXNvbkIMCgpfYXVkaW9fdXJsQhMKEV9vcmlnaW5fZGV2aWNlX2lkQgcKBV9raW5kIvkDCg9DaGF0V2luZG93RW50cnkSCgoCaWQYASABKAkSCwoDc2VxGAIgASgDEiQKBHJvbGUYAyABKA4yFi5tb3VtYW50YWkudjEuQ2hhdFJvbGUSDAoEdGV4dBgEIAEoCRIWCgl0dXJuX21vZGUYBSABKAlIAIgBARITCgZzb3VyY2UYBiABKAlIAYgBARIwCgp0b29sX2NhbGxzGAcgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdEgCiAEBEhoKDWNsaWVudF9tc2dfaWQYCCABKAlIA4gBARItCgZzdGF0dXMYCSABKA4yGC5tb3VtYW50YWkudjEuVHVyblN0YXR1c0gEiAEBEhsKDmZhaWx1cmVfcmVhc29uGAogASgJSAWIAQESEgoKY3JlYXRlZF9hdBgLIAEoCRIdChBvcmlnaW5fZGV2aWNlX2lkGAwgASgJSAaIAQESKQoEa2luZBgNIAEoDjIWLm1vdW1hbnRhaS52MS5DaGF0S2luZEgHiAEBQgwKCl90dXJuX21vZGVCCQoHX3NvdXJjZUINCgtfdG9vbF9jYWxsc0IQCg5fY2xpZW50X21zZ19pZEIJCgdfc3RhdHVzQhEKD19mYWlsdXJlX3JlYXNvbkITChFfb3JpZ2luX2RldmljZV9pZEIHCgVfa2luZCKbAQoNQ2hhdFdpbmRvd01zZxINCgVzY29wZRgBIAEoCRIXCg9jb252ZXJzYXRpb25faWQYAiABKAkSLgoHZW50cmllcxgDIAMoCzIdLm1vdW1hbnRhaS52MS5DaGF0V2luZG93RW50cnkSKQoEa2luZBgEIAEoDjIWLm1vdW1hbnRhaS52MS5DaGF0S2luZEgAiAEBQgcKBV9raW5kIoUCCg1DaGF0VXBkYXRlTXNnEg0KBXNjb3BlGAEgASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgCIAEoCRIKCgJpZBgDIAEoCRIoCgZzdGF0dXMYBCABKA4yGC5tb3VtYW50YWkudjEuVHVyblN0YXR1cxIbCg5mYWlsdXJlX3JlYXNvbhgFIAEoCUgAiAEBEh0KEG9yaWdpbl9kZXZpY2VfaWQYBiABKAlIAYgBARIpCgRraW5kGAcgASgOMhYubW91bWFudGFpLnYxLkNoYXRLaW5kSAKIAQFCEQoPX2ZhaWx1cmVfcmVhc29uQhMKEV9vcmlnaW5fZGV2aWNlX2lkQgcKBV9raW5kIl4KClZvaWNlU3RhdGUSLAoFc3RhdGUYASABKA4yHS5tb3VtYW50YWkudjEuVm9pY2VTdGF0ZVZhbHVlEiIKBXN0YW1wGGQgASgLMhMubW91bWFudGFpLnYxLlN0YW1wIhoKClRUU1JlcXVlc3QSDAoEdGV4dBgBIAEoCSKeAQoQQXVkaW9DaHVua0hlYWRlchINCgVzY29wZRgBIAEoCRIpCgZmb3JtYXQYAiABKA4yGS5tb3VtYW50YWkudjEuQXVkaW9Gb3JtYXQSEwoLc2FtcGxlX3JhdGUYAyABKAUSDQoFZmluYWwYBCABKAgSGgoNY2xpZW50X21zZ19pZBgFIAEoCUgAiAEBQhAKDl9jbGllbnRfbXNnX2lkIqQCCglDaGF0SW5wdXQSDQoFc2NvcGUYASABKAkSDAoEdGV4dBgCIAEoCRIaCg1jbGllbnRfbXNnX2lkGAMgASgJSACIAQESIwoWb3JpZ2luX2NvbnZlcnNhdGlvbl9pZBgEIAEoCUgBiAEBEhcKCmltYWdlX2RhdGEYBSABKAxIAogBARIcCg9pbWFnZV9taW1lX3R5cGUYBiABKAlIA4gBARIpCgRraW5kGAcgASgOMhYubW91bWFudGFpLnYxLkNoYXRLaW5kSASIAQFCEAoOX2NsaWVudF9tc2dfaWRCGQoXX29yaWdpbl9jb252ZXJzYXRpb25faWRCDQoLX2ltYWdlX2RhdGFCEgoQX2ltYWdlX21pbWVfdHlwZUIHCgVfa2luZCJiChBJbWFnZUNodW5rSGVhZGVyEg0KBXNjb3BlGAEgASgJEhEKCW1pbWVfdHlwZRgCIAEoCRIaCg1jbGllbnRfbXNnX2lkGAMgASgJSACIAQFCEAoOX2NsaWVudF9tc2dfaWQidQoNRmV0Y2hPbGRlck1zZxINCgVzY29wZRgBIAEoCRISCgpiZWZvcmVfc2VxGAIgASgDEg0KBWxpbWl0GAMgASgFEikKBGtpbmQYBCABKA4yFi5tb3VtYW50YWkudjEuQ2hhdEtpbmRIAIgBAUIHCgVfa2luZCKuAQoOQ2hhdEhpc3RvcnlNc2cSDQoFc2NvcGUYASABKAkSFwoPY29udmVyc2F0aW9uX2lkGAIgASgJEi4KB2VudHJpZXMYAyADKAsyHS5tb3VtYW50YWkudjEuQ2hhdFdpbmRvd0VudHJ5EhAKCGhhc19tb3JlGAQgASgIEikKBGtpbmQYBSABKA4yFi5tb3VtYW50YWkudjEuQ2hhdEtpbmRIAIgBAUIHCgVfa2luZCKGAQoPQ2hhdFRvZG9zVXBkYXRlEg0KBXNjb3BlGAEgASgJEhcKD2NvbnZlcnNhdGlvbl9pZBgCIAEoCRIkCgRraW5kGAMgASgOMhYubW91bWFudGFpLnYxLkNoYXRLaW5kEiUKBXRvZG9zGAQgAygLMhYubW91bWFudGFpLnYxLlRvZG9JdGVtIloKCFRvZG9JdGVtEg8KB2NvbnRlbnQYASABKAkSKAoGc3RhdHVzGAIgASgOMhgubW91bWFudGFpLnYxLlRvZG9TdGF0dXMSEwoLYWN0aXZlX2Zvcm0YAyABKAkqTAoIQ2hhdEtpbmQSGQoVQ0hBVF9LSU5EX1VOU1BFQ0lGSUVEEAASEgoOQ0hBVF9LSU5EX0NIQVQQARIRCg1DSEFUX0tJTkRfREVWEAIqegoKVG9kb1N0YXR1cxIbChdUT0RPX1NUQVRVU19VTlNQRUNJRklFRBAAEhcKE1RPRE9fU1RBVFVTX1BFTkRJTkcQARIbChdUT0RPX1NUQVRVU19JTl9QUk9HUkVTUxACEhkKFVRPRE9fU1RBVFVTX0NPTVBMRVRFRBADQhsKGWNvbS5tb3VtYW50YWkucHJvdG9jb2wudjFiBnByb3RvMw", [file_google_protobuf_struct, file_moumantai_v1_components, file_moumantai_v1_enums, file_moumantai_v1_stamp]);
 
 /**
- * A chat message delivered from the server (user echo or assistant reply).
+ * LEGACY — no longer sent. v1's per-row chat frame: a v2 host projects chat
+ * as `ProjectionSnapshot` / `ProjectionDelta` carrying `ChatSnapshot` /
+ * `ChatDelta`, and clients ignore a `ServerMessage.chat` frame. The message and
+ * its tag stay (additive-only) so an older peer still parses.
  *
  * @generated from message moumantai.v1.ChatMessage
  */
@@ -130,8 +135,9 @@ export const ChatMessageSchema: GenMessage<ChatMessage> = /*@__PURE__*/
   messageDesc(file_moumantai_v1_chat, 0);
 
 /**
- * One entry in a `ChatWindowMsg`: the authoritative server-side snapshot of a
- * row in the visible chat log.
+ * One row of the visible chat log: an element of `ChatSnapshot.entries` /
+ * `ChatDelta.entries` and of `ChatHistoryMsg.entries` (and of the legacy
+ * `ChatWindowMsg`).
  *
  * @generated from message moumantai.v1.ChatWindowEntry
  */
@@ -165,7 +171,8 @@ export type ChatWindowEntry = Message<"moumantai.v1.ChatWindowEntry"> & {
   text: string;
 
   /**
-   * 'direct_user_chat' | 'delegated_from_home'. Empty / unset for older rows.
+   * Not set by this host. v1 wrote 'direct_user_chat' | 'delegated_from_home';
+   * a delegated row is now marked by `source` alone.
    *
    * @generated from field: optional string turn_mode = 5;
    */
@@ -179,22 +186,25 @@ export type ChatWindowEntry = Message<"moumantai.v1.ChatWindowEntry"> & {
   source?: string | undefined;
 
   /**
-   * Parsed tool_calls bag if present. Free-form per server.
+   * Not set by this host: tool activity is not projected into the chat log.
    *
    * @generated from field: optional google.protobuf.Struct tool_calls = 7;
    */
   toolCalls?: JsonObject | undefined;
 
   /**
-   * Client-generated idempotency key. Persisted on user rows for
-   * optimistic-bubble reconciliation across reconnect.
+   * Id of the input that wrote this row: the `ChatInput.client_msg_id` on a
+   * user row (a host-minted UUID when the input carried none), the tap's
+   * `client_command_id` on a UI-action row. A client retires the optimistic
+   * bubble it sent under that id when a window carries the row.
    *
    * @generated from field: optional string client_msg_id = 8;
    */
   clientMsgId?: string | undefined;
 
   /**
-   * Turn lifecycle status.
+   * Set on a UI-action row once its command settles (COMPLETED / FAILED) and
+   * on a user row whose turn ended without success; unset on every other row.
    *
    * @generated from field: optional moumantai.v1.TurnStatus status = 9;
    */
@@ -222,7 +232,8 @@ export type ChatWindowEntry = Message<"moumantai.v1.ChatWindowEntry"> & {
   originDeviceId?: string | undefined;
 
   /**
-   * Thread kind. Unset == CHAT.
+   * Not set by this host: a dev thread's rows travel on the thread's own
+   * `edit:<draftId>` scope, so the scope already names the thread.
    *
    * @generated from field: optional moumantai.v1.ChatKind kind = 13;
    */
@@ -237,10 +248,11 @@ export const ChatWindowEntrySchema: GenMessage<ChatWindowEntry> = /*@__PURE__*/
   messageDesc(file_moumantai_v1_chat, 1);
 
 /**
- * Server → client authoritative snapshot of a scope's active conversation.
- * Sent in response to `ViewingMsg` and after `ResetConversationMsg`.
- * Not durable. Client replaces its chat log wholesale; a changed
- * `conversation_id` signals to drop the prior cache.
+ * LEGACY — no longer sent. v1's whole-window chat frame, superseded by the
+ * chat `ProjectionSnapshot` (`ChatSnapshot`) a v2 host sends on `viewing`,
+ * after a reset and on a stamp gap. Clients ignore a
+ * `ServerMessage.chat_window` frame; the message and its tag stay
+ * (additive-only) so an older peer still parses.
  *
  * @generated from message moumantai.v1.ChatWindowMsg
  */
@@ -282,9 +294,10 @@ export const ChatWindowMsgSchema: GenMessage<ChatWindowMsg> = /*@__PURE__*/
   messageDesc(file_moumantai_v1_chat, 2);
 
 /**
- * Server → client incremental status update for an existing user row — sent
- * when a turn transitions state without a new chat row. Broadcast to every
- * socket in the scope for multi-device coherence.
+ * LEGACY — no longer sent. v1's per-row status update: a v2 host carries turn
+ * state as `ChatSnapshot.turn_status` / `ChatDelta.turn_status` and a row's
+ * own `ChatWindowEntry.status`. Clients ignore a `ServerMessage.chat_update`
+ * frame; the message and its tag stay (additive-only).
  *
  * @generated from message moumantai.v1.ChatUpdateMsg
  */
@@ -356,6 +369,13 @@ export type VoiceState = Message<"moumantai.v1.VoiceState"> & {
    * @generated from field: moumantai.v1.VoiceStateValue state = 1;
    */
   state: VoiceStateValue;
+
+  /**
+   * Staleness stamp for snapshot/delta apply.
+   *
+   * @generated from field: moumantai.v1.Stamp stamp = 100;
+   */
+  stamp?: Stamp | undefined;
 };
 
 /**
@@ -422,8 +442,11 @@ export type AudioChunkHeader = Message<"moumantai.v1.AudioChunkHeader"> & {
   final: boolean;
 
   /**
-   * Client-generated UUID for idempotent retries — set on the final chunk
-   * of a client→server upload only.
+   * Client-generated UUID for idempotent retries, on the final chunk of a
+   * client→server upload. The host keys the transcript's turn by it exactly as
+   * it keys a ChatInput by its client_msg_id: a replayed utterance with the
+   * same id is acknowledged with the chat window, not run again. Absent or
+   * empty means "no id", and every such clip is a new turn.
    *
    * @generated from field: optional string client_msg_id = 5;
    */
@@ -452,8 +475,9 @@ export type ChatInput = Message<"moumantai.v1.ChatInput"> & {
   scope: string;
 
   /**
-   * User text (UTF-8, soft-capped per server config). May be empty when
-   * image_data is set (caption-less image send).
+   * User text (UTF-8). No per-message cap beyond the socket's inbound frame
+   * limit. May be empty only when image_data is set (caption-less image
+   * send); blank text with no image is refused.
    *
    * @generated from field: string text = 2;
    */
@@ -468,8 +492,13 @@ export type ChatInput = Message<"moumantai.v1.ChatInput"> & {
 
   /**
    * Conversation id snapshot taken at enqueue time (offline-queue path only).
-   * When set AND non-matching to the server's current active conversation
-   * for `scope`, the server rejects with `error.code = STALE_CONVERSATION`.
+   *
+   * Enforced (T7.9). When set AND non-matching to the server's current active
+   * conversation for `scope`, the server rejects with
+   * `error.code = STALE_CONVERSATION` before spending a turn. Absent or empty
+   * is "no claim" and always proceeds. A scope whose conversation has not been
+   * bound yet has nothing to mismatch, so a claim against a freshly booted
+   * host is accepted rather than refused.
    *
    * @generated from field: optional string origin_conversation_id = 4;
    */
@@ -562,23 +591,23 @@ export type FetchOlderMsg = Message<"moumantai.v1.FetchOlderMsg"> & {
 
   /**
    * Exclusive cursor: return entries with seq < before_seq, ordered ascending.
-   * Set to the oldest seq currently held locally; 0 means "from newest"
-   * (effectively last `limit` entries — same as ChatWindowMsg without seq
-   * gating).
+   * Set to the oldest seq currently held locally; 0 (or less) means the
+   * newest page — the last `limit` entries.
    *
    * @generated from field: int64 before_seq = 2;
    */
   beforeSeq: bigint;
 
   /**
-   * Page size. Server clamps to a sane max (e.g., 200). Default 50 if 0.
+   * Page size. Server clamps to 200. Default 50 if 0.
    *
    * @generated from field: int32 limit = 3;
    */
   limit: number;
 
   /**
-   * Thread kind. Unset == CHAT.
+   * Ignored by this host: a dev thread's history is fetched by naming the
+   * thread's `edit:<draftId>` scope.
    *
    * @generated from field: optional moumantai.v1.ChatKind kind = 4;
    */
@@ -628,7 +657,7 @@ export type ChatHistoryMsg = Message<"moumantai.v1.ChatHistoryMsg"> & {
   hasMore: boolean;
 
   /**
-   * Thread kind. Unset == CHAT.
+   * Not set by this host (see `FetchOlderMsg.kind`).
    *
    * @generated from field: optional moumantai.v1.ChatKind kind = 5;
    */
@@ -651,7 +680,7 @@ export const ChatHistoryMsgSchema: GenMessage<ChatHistoryMsg> = /*@__PURE__*/
  */
 export type ChatTodosUpdate = Message<"moumantai.v1.ChatTodosUpdate"> & {
   /**
-   * 'home' or 'app:<app_id>'.
+   * 'edit:<draftId>' — the dev thread's own scope.
    *
    * @generated from field: string scope = 1;
    */

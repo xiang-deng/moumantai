@@ -20,17 +20,24 @@ import kotlin.Suppress
  * ---------------------------------------------------------------------------
  * Chat + voice + lifecycle
  * ---------------------------------------------------------------------------
- * User-message lifecycle status. Only meaningful on user rows; assistant /
- * system rows are always TURN_STATUS_COMPLETED.
+ * Turn lifecycle. Carried per scope (`ChatSnapshot` / `ChatDelta`
+ * `turn_status`) and per row (`ChatWindowEntry.status`, set only on a
+ * UI-action row and on a user row whose turn did not succeed).
  */
 public enum class TurnStatus(
   override val `value`: Int,
 ) : WireEnum {
   TURN_STATUS_UNSPECIFIED(0),
+  /**
+   * Not emitted by this host.
+   */
   TURN_STATUS_PENDING(1),
   TURN_STATUS_RUNNING(2),
   TURN_STATUS_COMPLETED(3),
   TURN_STATUS_FAILED(4),
+  /**
+   * Not emitted by this host.
+   */
   TURN_STATUS_TIMED_OUT(5),
   TURN_STATUS_ABORTED(6),
   ;

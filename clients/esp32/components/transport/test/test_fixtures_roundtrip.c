@@ -15,17 +15,19 @@
  *   compiler.
  *
  * Caveats:
- *   - FaceUpdateMsg uses pb_callback_t fields (components, google.protobuf.
- *     Struct data). Driving the cross-language byte-equality on those would
- *     require teaching this test to decode the components into typed structs
- *     via custom callbacks, then re-encode in the same order. Achievable but
- *     non-trivial. For now we soft-skip face_update (and any other fixture
- *     that uses callback fields) — the byte-equality test still covers
- *     ClientHello, ServerHello, ErrorMessage, ChatMessage, VoiceState,
- *     AudioChunkHeader, NavigateMsg, ViewingMsg, ChatInput,
- *     ResetConversationMsg.
- *   - ChatMessage.ui_blocks is also a callback field; the fixtures don't
- *     populate it so the default-skip behavior works.
+ *   - A fixture whose JSON populates a pb_callback_t field (FaceUpdateMsg
+ *     .components / .data, ChatSnapshot.entries, InvokeActionMsg.inputs,
+ *     ViewingMsg.params, ChatInput.image_data, AppInfo.theme_seed) cannot be
+ *     re-encoded byte-identically without teaching this test to decode into
+ *     typed structs via custom callbacks and re-emit in the same order. Those
+ *     are named per fixture in the `skip` list of their KINDS[] row, NOT per
+ *     directory — a callback-carrying message still gets real coverage from
+ *     its other fixtures (e.g. `chat_input/text_only` round-trips even though
+ *     `chat_input/with_image` cannot).
+ *   - Every fixture directory must have a KINDS[] row: `main()` fails when
+ *     `shared/protocol/fixtures/` holds a corpus this table does not name.
+ *     That guard is what the four T5.5 dirs needed — they shipped with no C
+ *     coverage and nothing said so.
  *
  * Usage (called from test-cross-language.py orchestrator):
  *   ./test_fixtures_roundtrip <fixtures_dir>
@@ -48,6 +50,8 @@
 #include "moumantai/v1/actions.pb.h"
 #include "moumantai/v1/dynamic.pb.h"
 #include "moumantai/v1/enums.pb.h"
+#include "moumantai/v1/projection.pb.h"
+#include "moumantai/v1/stamp.pb.h"
 #include "google/protobuf/struct.pb.h"
 
 /* --------------------------------------------------------------------------
@@ -58,25 +62,69 @@ typedef struct {
     const char *dir;
     const char *message;
     const pb_msgdesc_t *fields;
-    size_t size;        /* sizeof(matching_struct) */
-    bool has_callbacks; /* skip if true */
+    size_t size;             /* sizeof(matching_struct) */
+    const char *const *skip; /* NULL-term. fixture basenames to soft-skip; NULL = none */
 } fixture_kind_t;
 
-#define KIND(D, NAME, T, CALLBACKS) {D, #NAME, NAME##_fields, sizeof(T), CALLBACKS}
+#define KIND(D, NAME, T, SKIP) {D, #NAME, NAME##_fields, sizeof(T), SKIP}
+
+/* Sentinel: every fixture in the directory populates a callback field. */
+static const char *const SKIP_ALL[] = {"*", NULL};
+
+static const char *const SKIP_VIEWING[] = {"app_face_params", NULL};
+static const char *const SKIP_APP_LIST[] = {"home_and_apps", "with_draft", NULL};
+static const char *const SKIP_CHAT_INPUT[] = {"with_image", NULL};
+static const char *const SKIP_CHAT_HISTORY[] = {"has_more", "with_entries", NULL};
+static const char *const SKIP_PROJECTION_DELTA[] = {"one_reply", "turn_completed", NULL};
+static const char *const SKIP_INVOKE_ACTION[] = {"with_inputs", NULL};
+/* `json_schema` is FT_IGNORE on the panel (nanopb.options): the struct has no
+ * slot for it, so a fixture that sets it cannot re-encode byte-identically. */
+static const char *const SKIP_UI_ACTION_RESULT[] = {"missing_inputs", NULL};
 
 static const fixture_kind_t KINDS[] = {
-    KIND("client_hello", moumantai_v1_ClientHello, moumantai_v1_ClientHello, false),
-    KIND("server_hello", moumantai_v1_ServerHello, moumantai_v1_ServerHello, false),
-    KIND("error", moumantai_v1_ErrorMessage, moumantai_v1_ErrorMessage, false),
-    KIND("chat_message", moumantai_v1_ChatMessage, moumantai_v1_ChatMessage, true /* ui_blocks */),
-    KIND("voice_state", moumantai_v1_VoiceState, moumantai_v1_VoiceState, false),
-    KIND("audio_chunk_header", moumantai_v1_AudioChunkHeader, moumantai_v1_AudioChunkHeader, false),
-    KIND("navigate", moumantai_v1_NavigateMsg, moumantai_v1_NavigateMsg, false),
-    KIND("viewing", moumantai_v1_ViewingMsg, moumantai_v1_ViewingMsg, false),
-    KIND("reset_conversation", moumantai_v1_ResetConversationMsg, moumantai_v1_ResetConversationMsg, false),
-    KIND("face_update", moumantai_v1_FaceUpdateMsg, moumantai_v1_FaceUpdateMsg, true /* components + data */),
-    {NULL, NULL, NULL, 0, false},
+    KIND("client_hello", moumantai_v1_ClientHello, moumantai_v1_ClientHello, NULL),
+    KIND("server_hello", moumantai_v1_ServerHello, moumantai_v1_ServerHello, NULL),
+    KIND("error", moumantai_v1_ErrorMessage, moumantai_v1_ErrorMessage, NULL),
+    /* ChatMessage.ui_blocks is a callback field, but no fixture populates it. */
+    KIND("chat_message", moumantai_v1_ChatMessage, moumantai_v1_ChatMessage, NULL),
+    KIND("voice_state", moumantai_v1_VoiceState, moumantai_v1_VoiceState, NULL),
+    KIND("audio_chunk_header", moumantai_v1_AudioChunkHeader, moumantai_v1_AudioChunkHeader, NULL),
+    KIND("image_chunk_header", moumantai_v1_ImageChunkHeader, moumantai_v1_ImageChunkHeader, NULL),
+    KIND("navigate", moumantai_v1_NavigateMsg, moumantai_v1_NavigateMsg, NULL),
+    KIND("viewing", moumantai_v1_ViewingMsg, moumantai_v1_ViewingMsg, SKIP_VIEWING),
+    KIND("reset_conversation", moumantai_v1_ResetConversationMsg, moumantai_v1_ResetConversationMsg, NULL),
+    KIND("face_update", moumantai_v1_FaceUpdateMsg, moumantai_v1_FaceUpdateMsg, SKIP_ALL),
+    KIND("app_list", moumantai_v1_AppListMsg, moumantai_v1_AppListMsg, SKIP_APP_LIST),
+    KIND("face_list", moumantai_v1_FaceListMsg, moumantai_v1_FaceListMsg, NULL),
+    KIND("chat_input", moumantai_v1_ChatInput, moumantai_v1_ChatInput, SKIP_CHAT_INPUT),
+    KIND("fetch_older", moumantai_v1_FetchOlderMsg, moumantai_v1_FetchOlderMsg, NULL),
+    KIND("chat_history", moumantai_v1_ChatHistoryMsg, moumantai_v1_ChatHistoryMsg, SKIP_CHAT_HISTORY),
+    /* The T5.5 message set. `projection_snapshot` is SKIP_ALL because every
+     * fixture carries a ChatSnapshot payload, and `ProjectionSnapshot.chat`
+     * is a submsg_callback (see nanopb.options) — the firmware installs the
+     * entries callback there, this harness does not. */
+    KIND("projection_snapshot", moumantai_v1_ProjectionSnapshot, moumantai_v1_ProjectionSnapshot, SKIP_ALL),
+    KIND("projection_delta", moumantai_v1_ProjectionDelta, moumantai_v1_ProjectionDelta, SKIP_PROJECTION_DELTA),
+    KIND("projection_snapshot_request", moumantai_v1_ProjectionSnapshotRequest, moumantai_v1_ProjectionSnapshotRequest,
+         NULL),
+    KIND("invoke_action", moumantai_v1_InvokeActionMsg, moumantai_v1_InvokeActionMsg, SKIP_INVOKE_ACTION),
+    KIND("ui_action_result", moumantai_v1_UiActionResult, moumantai_v1_UiActionResult, SKIP_UI_ACTION_RESULT),
+    KIND("ui_action_escalated", moumantai_v1_UiActionEscalated, moumantai_v1_UiActionEscalated, NULL),
+    {NULL, NULL, NULL, 0, NULL},
 };
+
+/* Corpora driven by their own conformance runners, not this round-trip. */
+static const char *const NON_ROUNDTRIP_DIRS[] = {"form-semantics", "layout-resolution", NULL};
+
+static bool fixture_is_skipped(const fixture_kind_t *k, const char *fixture_name) {
+    if (!k->skip)
+        return false;
+    for (const char *const *s = k->skip; *s; s++) {
+        if (strcmp(*s, "*") == 0 || strcmp(*s, fixture_name) == 0)
+            return true;
+    }
+    return false;
+}
 
 /* --------------------------------------------------------------------------
  * I/O helpers
@@ -136,7 +184,7 @@ static int roundtrip(const fixture_kind_t *k, const char *fixtures_dir, const ch
         return 2;
     }
 
-    if (k->has_callbacks) {
+    if (fixture_is_skipped(k, fixture_name)) {
         /* Skip — see file header. Still emit the .ts.bin as the .c.bin so
          * the orchestrator's diff-based check passes for these (they're
          * already byte-identical to themselves). The byte-equality property
@@ -243,6 +291,49 @@ static int process_dir(const fixture_kind_t *k, const char *fixtures_dir, int *e
     return count;
 }
 
+/* A fixture directory with no KINDS[] row is a corpus the C leg silently
+ * ignores — the drift this table had accumulated (the four T5.5 dirs shipped
+ * with no C coverage and nothing said so). */
+static int check_unregistered_dirs(const char *fixtures_dir) {
+    DIR *d = opendir(fixtures_dir);
+    if (!d) {
+        fprintf(stderr, "cannot open fixtures dir %s\n", fixtures_dir);
+        return 1;
+    }
+    int missing = 0;
+    struct dirent *ent;
+    while ((ent = readdir(d)) != NULL) {
+        const char *name = ent->d_name;
+        if (name[0] == '.')
+            continue;
+        bool excused = false;
+        for (const char *const *x = NON_ROUNDTRIP_DIRS; *x; x++) {
+            if (strcmp(*x, name) == 0)
+                excused = true;
+        }
+        if (excused)
+            continue;
+        char path[512];
+        snprintf(path, sizeof(path), "%s/%s", fixtures_dir, name);
+        struct stat st;
+        if (stat(path, &st) != 0 || !S_ISDIR(st.st_mode))
+            continue;
+        bool found = false;
+        for (const fixture_kind_t *k = KINDS; k->dir; k++) {
+            if (strcmp(k->dir, name) == 0) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            fprintf(stderr, "  FAIL fixture dir '%s' has no KINDS[] row in test_fixtures_roundtrip.c\n", name);
+            missing++;
+        }
+    }
+    closedir(d);
+    return missing;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr, "usage: %s <fixtures_dir>\n", argv[0]);
@@ -252,6 +343,7 @@ int main(int argc, char **argv) {
 
     int total = 0;
     int errors = 0;
+    errors += check_unregistered_dirs(dir);
     for (const fixture_kind_t *k = KINDS; k->dir; k++) {
         total += process_dir(k, dir, &errors);
     }

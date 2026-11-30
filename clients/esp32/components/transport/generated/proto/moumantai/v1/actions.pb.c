@@ -7,7 +7,7 @@
 #error Regenerate this file with the current version of nanopb generator.
 #endif
 
-PB_BIND(moumantai_v1_Action, moumantai_v1_Action, AUTO)
+PB_BIND(moumantai_v1_Action, moumantai_v1_Action, 2)
 
 
 PB_BIND(moumantai_v1_InvokeToolMsg, moumantai_v1_InvokeToolMsg, 2)

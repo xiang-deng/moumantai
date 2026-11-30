@@ -13,3 +13,33 @@ dependencies    = [
 [tool.uv]
 package           = false   # deps-only project; not a buildable package
 python-preference = "system" # use mise-managed python on PATH; don't double-install
+
+[tool.ruff]
+# `ruff format` was already the Python formatter (pre-commit `ruff-format`);
+# this adds the LINTER, which had no configuration at all and therefore ran on
+# ruff's default rule set (F + a slice of E) whenever anyone invoked it by hand.
+# Keep the two aligned: the pre-commit rev and the `uvx ruff` on PATH must be
+# the same version, or the hook and a local run disagree about the same file.
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F      pycodestyle + pyflakes: the baseline every Python linter agrees on.
+# I        import sorting, so a new import cannot land in an arbitrary place.
+# PLW      pylint warnings: the two that matter here are `subprocess.run`
+#          without an explicit `check=` (a silently-ignored non-zero exit in a
+#          build script is how a broken codegen step ships) and `global`.
+# ISC      implicit string concatenation. ISC004 in particular is the shape of
+#          a forgotten comma inside a list — parenthesising says "on purpose".
+select = ["E", "F", "I", "PLW", "ISC"]
+# E501 is the formatter's job, and `ruff format` already breaks every line it
+# can. What is left over is long string literals, URLs and comments, which the
+# formatter will not split — so E501 here only ever reports lines nobody is
+# allowed to fix. (Ruff documents this exact conflict.)
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Two trees the linter reaches but this configuration change may not rewrite.
+# Both stay in the FORMATTER's scope — only these rules are waived.
+#   the ESP32 font builder is client-owned; renaming its loop variable is a
+#   client change, not a tooling one.
+"clients/esp32/assets/fonts/build_unified_font.py" = ["PLW2901"]

@@ -44,7 +44,7 @@ typedef struct {
     /* component_id -> cJSON args sidecar (per-face, populated by proto_decode
      * when Action.args is on the wire). wire_action looks up by component_id
      * to attach the args to the click handler so they round-trip back to the
-     * server in InvokeToolMsg.args. NULL when no actions on this face have
+     * host in InvokeActionMsg.inputs. NULL when no actions on this face have
      * args. */
     const cJSON *action_args;
 } render_ctx_t;

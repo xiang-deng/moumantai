@@ -1,24 +1,19 @@
 #!/usr/bin/env bash
-# Run the E2E (Playwright) test for a given mini app.
-# Wraps scripts/with_server.py so the dev server boots, waits for readiness,
-# runs the Playwright test, then tears down.
-#
-# Usage: bash .claude/skills/build-moumantai-app/scripts/run-e2e.sh <app-id>
+# Retired. This wrapped `scripts/with_server.py --server "cd server && npm run dev"`
+# around a per-app Python E2E script. There is no `server/`, the E2E suite is
+# Playwright rather than Python, and `with_server.py` now owns both the host and
+# the PWA (temp $DSH_HOME, process-tree teardown, mid-suite restart).
 
-set -euo pipefail
+cat >&2 <<'EOF'
+run-e2e.sh is retired. From the repo root:
 
-if [[ $# -lt 1 ]]; then
-  echo "usage: $0 <app-id>" >&2
-  exit 2
-fi
+  task e2e                       # the whole lane: install, pair, open, tap,
+                                 # chat (mock LLM), restart recovery
+  task e2e -- --headed           # extra args go to `npx playwright test`
+  MOUMANTAI_PORT=3222 PWA_PORT=4222 task e2e     # if the default ports are busy
 
-APP_ID="$1"
-APP_ID_UNDERSCORE="${APP_ID//-/_}"
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
-
-cd "$REPO_ROOT"
-exec python scripts/with_server.py \
-  --server "cd server && npm run dev" --port 3000 \
-  -- python "server/tests/e2e/test_${APP_ID_UNDERSCORE}.py"
+It is one definition of the run (root Taskfile.yml -> scripts/with_server.py ->
+clients/pwa/playwright.config.ts), and it is the same command CI's e2e job runs.
+There is no per-app E2E in this repo; app-specific tests belong in the apps repo.
+EOF
+exit 2

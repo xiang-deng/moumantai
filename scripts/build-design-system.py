@@ -262,7 +262,7 @@ def sorted_variants(comp: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
 def emit_ts(catalog: dict[str, Any]) -> str:
     lines: list[str] = [
         f"// {HEADER}",
-        f"// Source: shared/protocol/design-system/design-system.yaml",
+        "// Source: shared/protocol/design-system/design-system.yaml",
         "",
         "export interface VariantSpec {",
         "  readonly kind: string",
@@ -499,7 +499,7 @@ def emit_treatment_resolvers_ts(catalog: dict[str, Any]) -> list[str]:
 def emit_layout_ts(layout: dict[str, Any]) -> list[str]:
     lines: list[str] = [
         "// ---------------------------------------------------------------------------",
-        "// Layout-default resolution — see shared/protocol/spec.md rule 10.",
+        "// Layout-default resolution — see shared/protocol/spec.md rule 13.",
         "// Pure function over enums; identical contract across TS / Kotlin / C.",
         "// ---------------------------------------------------------------------------",
         "",
@@ -982,7 +982,7 @@ def emit_treatment_resolvers_kotlin(catalog: dict[str, Any]) -> list[str]:
 def emit_layout_kotlin(layout: dict[str, Any]) -> list[str]:
     lines: list[str] = [
         "// ---------------------------------------------------------------------------",
-        "// Layout-default resolution — see shared/protocol/spec.md rule 10.",
+        "// Layout-default resolution — see shared/protocol/spec.md rule 13.",
         "// Pure function over enums; identical contract across TS / Kotlin / C.",
         "// ---------------------------------------------------------------------------",
         "",
@@ -1233,18 +1233,18 @@ def emit_c_header(catalog: dict[str, Any]) -> str:
         if name == "Image":
             continue
         prefix = f"ds_{name.lower()}_variant"
-        lines.append(f"typedef enum {{")
+        lines.append("typedef enum {")
         lines.append(f"    {prefix.upper()}_UNKNOWN = 0,")
         for vname, _v in sorted_variants(comp):
             lines.append(f"    {prefix.upper()}_{c_ident(vname).upper()},")
         lines.append(f"}} {prefix}_t;")
         lines.append("")
-        lines.append(f"// Default variant constant (string form matches the wire).")
+        lines.append("// Default variant constant (string form matches the wire).")
         lines.append(f'#define {prefix.upper()}_DEFAULT "{comp["default_variant"]}"')
         lines.append("")
         lines.append(
-            f"// Look up a variant string against the catalog. Returns the "
-            f"default's spec if unknown."
+            "// Look up a variant string against the catalog. Returns the "
+            "default's spec if unknown."
         )
         lines.append(
             f"ds_variant_spec_t ds_{name.lower()}_resolve(const char* variant);"
@@ -1284,7 +1284,7 @@ def emit_c_header(catalog: dict[str, Any]) -> str:
 def emit_layout_c_header(layout: dict[str, Any]) -> list[str]:
     return [
         "// ---------------------------------------------------------------------------",
-        "// Layout-default resolution — see shared/protocol/spec.md rule 10.",
+        "// Layout-default resolution — see shared/protocol/spec.md rule 13.",
         "// Pure function over enums; identical contract across TS / Kotlin / C.",
         "// ---------------------------------------------------------------------------",
         "",
@@ -1406,7 +1406,7 @@ def emit_layout_c_source(layout: dict[str, Any]) -> list[str]:
     If-else chains over component/slot strings; sorted alphabetically for byte-stable output."""
     lines: list[str] = [
         "// ---------------------------------------------------------------------------",
-        "// Layout-default resolution — see shared/protocol/spec.md rule 10.",
+        "// Layout-default resolution — see shared/protocol/spec.md rule 13.",
         "// ---------------------------------------------------------------------------",
         "",
         "// Internal stretch-policy enum (intermediate value before mapping to ds_layout_size_t).",
@@ -1752,7 +1752,7 @@ def _intrinsic_summary(intrinsic_w: str, intrinsic_h: str) -> str:
     w = label(intrinsic_w)
     h = label(intrinsic_h)
     if w == h:
-        return f"content size (both axes)"
+        return "content size (both axes)"
     return f"width: {w}, height: {h}"
 
 
@@ -1828,7 +1828,7 @@ def emit_authoring_md(catalog: dict[str, Any]) -> str:
         "",
         "The catalog encodes the rules every face author can rely on: per-component",
         "default sizing, valid modifier values, recipe patterns. Face authors use the",
-        "typed SDK (`from 'moumantai'`) which consumes these closed sets — typos surface",
+        "typed SDK (`from '@moumantai/app'`) which consumes these closed sets — typos surface",
         "as TypeScript errors at build time.",
         "",
         "## Modifier reference",
@@ -2055,9 +2055,9 @@ def emit_authoring_md(catalog: dict[str, Any]) -> str:
 def emit_rendering_md(catalog: dict[str, Any]) -> str:
     """Emit shared/protocol/design-system/rendering.md."""
     layout = catalog["layout"]
-    components_layout = layout.get("components", {})
-    containers = layout.get("containers", {})
-    keywords = sorted(layout.get("size_keywords", []))
+    layout.get("components", {})
+    layout.get("containers", {})
+    sorted(layout.get("size_keywords", []))
 
     lines: list[str] = [
         "# Layout Rendering Spec",

@@ -1,0 +1,56 @@
+{
+  "name": "@moumantai/drafts",
+  "description": "Moumantai coding-agent drafts: worktrees, shadow-db previews, lifecycle (dev-only row).",
+  "version": "0.2.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "node ../../scripts/clean-lib.mjs .",
+    "prepack": "npm run clean && npm run build"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-scope": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@moumantai/test-support": "0.2.0",
+    "better-sqlite3": "^12.6.2",
+    "vitest": "^4.0.18"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.12.0",
+    "@moumantai/app": "0.2.0",
+    "@moumantai/app-tools": "0.2.0",
+    "@moumantai/dsh": "0.2.0",
+    "@moumantai/protocol": "0.2.0",
+    "@moumantai/runtime": "0.2.0",
+    "drizzle-kit": "^0.31.10",
+    "drizzle-orm": "^0.45.2",
+    "typescript": "^5.6.0",
+    "zod": "^4.3.6"
+  }
+}

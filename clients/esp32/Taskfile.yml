@@ -14,6 +14,7 @@ vars:
   CONNECTIVITY: 'WiFi 2.4GHz, BLE 5.0'
   IDF_VERSION: 'v5.4+'
   STACK: 'ESP-IDF v5.4 + LVGL 9 + C'
+  ROOT_DIR: '{{.TASKFILE_DIR}}/../..'
   IDF_PY: '{{.IDF_PY | default "idf.py"}}'
   PORT: '{{.PORT   | default "COM3"}}'
 tasks:
@@ -38,3 +39,14 @@ tasks:
   fonts:
     desc: 'Regenerate unified LVGL font (icons + emoji + CJK + Inter)'
     cmds: ['uv run python assets/fonts/build_unified_font.py']
+  test-host:
+    desc: 'Compile + run the firmware unit tests that need no ESP-IDF (host C compiler)'
+    dir: '{{.ROOT_DIR}}'
+    cmds: ['uv run python clients/esp32/tools/run_host_tests.py']
+  screenshot:
+    desc: 'Capture PNG from a CrowPanel built with CONFIG_MMT_DEBUG_SCREENSHOT=y (pass IP=192.168.x.y [OUT=shot.png] [APP=0])'
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      [
+        'node clients/esp32/tools/screenshot.mjs --ip {{.IP}} --out {{.OUT | default "esp32-screenshot.png"}}{{if .APP}} --app {{.APP}}{{end}}',
+      ]

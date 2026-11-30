@@ -1,0 +1,84 @@
+{
+  "name": "@moumantai/device-server",
+  "description": "Moumantai device WebSocket server: pairing, bootstrap, faces, taps, chat transport.",
+  "version": "0.2.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./admin": {
+      "types": "./lib/admin/index.d.ts",
+      "default": "./lib/admin/index.js"
+    },
+    "./voice": {
+      "types": "./lib/voice/index.d.ts",
+      "default": "./lib/voice/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "node ../../scripts/clean-lib.mjs .",
+    "prepack": "npm run clean && npm run build"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/cordis-plugin-timer": "^1.2.0",
+    "@deepseek-ai/dsh-agent-default-model": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-atomic-write": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-attachment": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-credentials": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-experimental-speech-to-text": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-host-webserver": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-scope": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-settings": "0.2.2-rc.5"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-experimental-speech-to-text": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.12.0",
+    "@deepseek-ai/schemastery": "3.19.0",
+    "@moumantai/dsh": "0.2.0",
+    "@moumantai/protocol": "0.2.0",
+    "@moumantai/runtime": "0.2.0",
+    "@moumantai/voice": "0.2.0",
+    "@types/ws": "^8.18.1",
+    "ws": "^8.20.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/cordis-plugin-include": "1.1.0",
+    "@deepseek-ai/cordis-plugin-timer": "1.2.0",
+    "@deepseek-ai/dsh-agent-default-model": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-atomic-write": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-attachment": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-credentials": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-experimental-speech-to-text": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-host-webserver": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-scope": "0.2.2-rc.5",
+    "@moumantai/app": "0.2.0",
+    "@moumantai/drafts": "0.2.0",
+    "@moumantai/dsh-test-llm": "0.2.0",
+    "@moumantai/test-support": "0.2.0",
+    "drizzle-orm": "^0.45.2",
+    "typescript": "^5.6.0",
+    "vitest": "^4.0.18"
+  }
+}

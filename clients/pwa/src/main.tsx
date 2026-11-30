@@ -13,6 +13,7 @@ import './theme/reset.css'
 import '../../../shared/protocol/design-system/components.base.css' // shared .moumantai-* base + typography
 import '../../../shared/protocol/design-system/generated/design-system.css' // generated variant rules
 import App from './App'
+import { ErrorBoundary } from './shell/ErrorBoundary'
 import { useAppStore } from './renderer/stores/app-store'
 import { useChatStore } from './stores/chat-store'
 import { useConnectionStore } from './stores/connection-store'
@@ -43,6 +44,8 @@ bootstrapPalette()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 )

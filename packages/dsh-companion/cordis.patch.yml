@@ -1,0 +1,23 @@
+# Moumantai companion layer for DSH Desktop and DSH Web.
+#
+# Composes above `@deepseek-ai/dsh-base`, `@deepseek-ai/dsh-web-app`, and
+# `@moumantai/dsh-plugin` to expose:
+#   - `mmt-companion-api`: authenticated `/api/moumantai/*` RPC + SSE stream
+#     on `ctx.connection` (works identically in `dsh web` and Electron Desktop)
+#   - `mmt-companion-skill`: registers the `build-moumantai-app` skill into
+#     DSH's global `ctx.skills` registry for coding sessions
+#   - `mmt-companion-tools`: registers `moumantai_*` authoring tools on DSH's
+#     root `ctx.tools` for creating, linking, and inspecting mini-apps
+#   - `mmt-companion-ui`: dual-face `dsh.client` row providing the Mini-Apps
+#     Hub sidebar panel, Right Sidebar Phone/Watch live SDUI simulator, and
+#     Plugins page bundle configuration
+
+- insert:
+    - id: mmt-companion-api
+      name: '@moumantai/dsh-companion/host-api'
+    - id: mmt-companion-skill
+      name: '@moumantai/dsh-companion/skill'
+    - id: mmt-companion-tools
+      name: '@moumantai/dsh-companion/tools'
+    - id: mmt-companion-ui
+      name: '@moumantai/dsh-companion'

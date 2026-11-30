@@ -1,27 +1,36 @@
 package com.moumantai.client.state
 
 import com.moumantai.client.transport.MoumantaiTransport
+import com.moumantai.client.transport.OfflineQueue
+import com.moumantai.protocol.v1.Action
 import com.moumantai.protocol.v1.AppInfo
 import com.moumantai.protocol.v1.AppListMsg
+import com.moumantai.protocol.v1.ButtonComponent
+import com.moumantai.protocol.v1.ChatDelta
 import com.moumantai.protocol.v1.ChatHistoryMsg
-import com.moumantai.protocol.v1.ChatMessage
 import com.moumantai.protocol.v1.ChatRole
-import com.moumantai.protocol.v1.ChatUpdateMsg
+import com.moumantai.protocol.v1.ChatSnapshot
 import com.moumantai.protocol.v1.ChatWindowEntry
-import com.moumantai.protocol.v1.ChatWindowMsg
+import com.moumantai.protocol.v1.ClientMessage
 import com.moumantai.protocol.v1.ComponentDef
 import com.moumantai.protocol.v1.ErrorMessage
 import com.moumantai.protocol.v1.FaceInfo
 import com.moumantai.protocol.v1.FaceListMsg
 import com.moumantai.protocol.v1.FaceUpdateMsg
 import com.moumantai.protocol.v1.NavigateMsg
+import com.moumantai.protocol.v1.ProjectionDelta
+import com.moumantai.protocol.v1.ProjectionResourceKind
+import com.moumantai.protocol.v1.ProjectionSnapshot
 import com.moumantai.protocol.v1.ProtocolErrorCode
 import com.moumantai.protocol.v1.ResetNoticeMsg
+import com.moumantai.protocol.v1.ResourceId
 import com.moumantai.protocol.v1.ScaffoldComponent
+import com.moumantai.protocol.v1.Stamp
 import com.moumantai.protocol.v1.TextComponent
 import com.moumantai.protocol.v1.TurnStatus
 import com.moumantai.protocol.v1.UiActionEscalated
-import com.moumantai.protocol.v1.VoiceState
+import com.moumantai.protocol.v1.UiActionResult
+import com.moumantai.protocol.v1.UiActionStatus
 import com.moumantai.protocol.v1.VoiceStateValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +47,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /**
  * Unit tests for [AppViewModel]'s message handling and state management.
@@ -48,6 +59,8 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModelTest {
+    @get:Rule val tmp = TemporaryFolder()
+
     private lateinit var vm: AppViewModel
 
     @Before
@@ -463,51 +476,6 @@ class AppViewModelTest {
         assertEquals(emptySet<String>(), vm.thinkingScopes.value)
     }
 
-    @Test
-    fun `assistant response clears the per-scope thinking flag`() {
-        vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
-        vm.sendChatInput("app:weather", "Hello")
-        assertEquals(setOf("app:weather"), vm.thinkingScopes.value)
-
-        vm.simulateChatMessage(
-            ChatMessage(
-                id = "resp-1",
-                scope = "app:weather",
-                conversation_id = "conv-1",
-                role = ChatRole.CHAT_ROLE_ASSISTANT,
-                text = "It's sunny!",
-                timestamp = "2026-04-10T12:00:00Z",
-            ),
-        )
-
-        assertEquals(emptySet<String>(), vm.thinkingScopes.value)
-        val msgs = vm.chatMessagesByApp.value["weather"]!!
-        assertEquals(2, msgs.size)
-        assertEquals(ChatRole.CHAT_ROLE_ASSISTANT, msgs[1].role)
-    }
-
-    @Test
-    fun `assistant response does not reset non-thinking voice states`() {
-        val vsField = AppViewModel::class.java.getDeclaredField("_voiceState")
-        vsField.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        val flow = vsField.get(vm) as kotlinx.coroutines.flow.MutableStateFlow<VoiceState>
-        flow.value = VoiceState(state = VoiceStateValue.VOICE_STATE_VALUE_SPEAKING)
-
-        vm.simulateChatMessage(
-            ChatMessage(
-                id = "resp-2",
-                scope = "app:weather",
-                conversation_id = "conv-1",
-                role = ChatRole.CHAT_ROLE_ASSISTANT,
-                text = "Response",
-                timestamp = "2026-04-10T12:00:00Z",
-            ),
-        )
-
-        assertEquals(VoiceStateValue.VOICE_STATE_VALUE_SPEAKING, vm.voiceState.value.state)
-    }
-
     // -----------------------------------------------------------------------
     // /reset interception
     // -----------------------------------------------------------------------
@@ -526,7 +494,7 @@ class AppViewModelTest {
 
     @Test
     fun `slash reset while disconnected emits transient notice and drops the command`() {
-        val notices = mutableListOf<String>()
+        val notices = mutableListOf<TransientNotice>()
         val job =
             CoroutineScope(Dispatchers.Unconfined).launch {
                 vm.transientNotice.collect { notices.add(it) }
@@ -544,54 +512,80 @@ class AppViewModelTest {
     }
 
     // -----------------------------------------------------------------------
-    // clientMsgId reconciliation on chat echo
+    // clientMsgId reconciliation against the projected window
     // -----------------------------------------------------------------------
 
     @Test
-    fun `chat echo with matching clientMsgId replaces optimistic bubble (length unchanged)`() {
+    fun `a projected row carrying the send's clientMsgId replaces its bubble, others stay`() {
         vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
-        vm.sendChatInput("app:weather", "Hi")
+        vm.sendChatInput("home", "acked")
+        vm.sendChatInput("home", "still in flight")
+        val (acked, inFlight) = vm.chatMessagesByApp.value["home"]!!.map { it.client_msg_id!! }
 
-        val optimistic = vm.chatMessagesByApp.value["weather"]!!.first()
-        val cid = optimistic.client_msg_id!!
-
-        vm.simulateChatMessage(
-            ChatMessage(
-                id = "server-1",
-                scope = "app:weather",
-                conversation_id = "conv-1",
-                role = ChatRole.CHAT_ROLE_USER,
-                text = "Hi",
-                timestamp = "2026-04-20T00:00:00Z",
-                client_msg_id = cid,
+        vm.handleProjectionSnapshotForTest(
+            chatSnapshot(
+                scope = "home",
+                conversationId = "conv-A",
+                entries = listOf(
+                    ChatWindowEntry(
+                        id = "server-1",
+                        seq = 1,
+                        role = ChatRole.CHAT_ROLE_USER,
+                        text = "acked",
+                        created_at = "t",
+                        client_msg_id = acked,
+                    ),
+                ),
             ),
         )
 
-        val list = vm.chatMessagesByApp.value["weather"]!!
-        assertEquals("echo must REPLACE, not append", 1, list.size)
-        assertEquals("server-1", list[0].id)
-        assertEquals(cid, list[0].client_msg_id)
+        val list = vm.chatMessagesByApp.value["home"]!!
+        assertEquals(listOf("server-1", "local-$inFlight"), list.map { it.id })
     }
 
     @Test
-    fun `chat echo without clientMsgId just appends`() {
-        vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
-        vm.sendChatInput("home", "Hello")
+    fun `a projected row cancels its send's TTL so it never flips to unsent`() {
+        val scheduler = TestCoroutineScheduler()
+        Dispatchers.resetMain()
+        Dispatchers.setMain(StandardTestDispatcher(scheduler))
+        val vm = AppViewModel()
+        try {
+            vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
+            vm.sendChatInput("home", "hi")
+            val cmid = vm.chatMessagesByApp.value["home"]!!
+                .single()
+                .client_msg_id!!
 
-        vm.simulateChatMessage(
-            ChatMessage(
-                id = "a1",
-                scope = "home",
-                conversation_id = "conv-1",
-                role = ChatRole.CHAT_ROLE_ASSISTANT,
-                text = "Hi back",
-                timestamp = "t",
-            ),
-        )
-        val list = vm.chatMessagesByApp.value["home"]!!
-        assertEquals(2, list.size)
-        assertEquals(ChatRole.CHAT_ROLE_USER, list[0].role)
-        assertEquals(ChatRole.CHAT_ROLE_ASSISTANT, list[1].role)
+            vm.handleProjectionSnapshotForTest(
+                chatSnapshot(
+                    scope = "home",
+                    conversationId = "conv-A",
+                    entries = listOf(
+                        ChatWindowEntry(
+                            id = "server-1",
+                            seq = 1,
+                            role = ChatRole.CHAT_ROLE_USER,
+                            text = "hi",
+                            created_at = "t",
+                            client_msg_id = cmid,
+                            status = TurnStatus.TURN_STATUS_PENDING,
+                        ),
+                    ),
+                ),
+            )
+            scheduler.advanceTimeBy(AppViewModel.OPTIMISTIC_TTL_MS + 100)
+            scheduler.runCurrent()
+
+            assertEquals(
+                TurnStatus.TURN_STATUS_PENDING,
+                vm.chatMessagesByApp.value["home"]!!
+                    .single()
+                    .status,
+            )
+        } finally {
+            Dispatchers.resetMain()
+            Dispatchers.setMain(UnconfinedTestDispatcher())
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -651,145 +645,6 @@ class AppViewModelTest {
     }
 
     // -----------------------------------------------------------------------
-    // handleChatWindow (REPLACE with optimistic preservation)
-    // -----------------------------------------------------------------------
-
-    @Test
-    fun `chatWindow replaces chat log for target scope only`() {
-        vm.simulateChatMessage(
-            ChatMessage(
-                id = "h1",
-                scope = "home",
-                conversation_id = "conv-old",
-                role = ChatRole.CHAT_ROLE_USER,
-                text = "old-home-1",
-                timestamp = "t",
-            ),
-        )
-        vm.simulateChatMessage(
-            ChatMessage(
-                id = "h2",
-                scope = "home",
-                conversation_id = "conv-old",
-                role = ChatRole.CHAT_ROLE_ASSISTANT,
-                text = "old-home-reply",
-                timestamp = "t",
-            ),
-        )
-        vm.simulateChatMessage(
-            ChatMessage(
-                id = "w1",
-                scope = "app:weather",
-                conversation_id = "conv-w",
-                role = ChatRole.CHAT_ROLE_USER,
-                text = "weather-mine",
-                timestamp = "t",
-            ),
-        )
-
-        vm.handleChatWindowForTest(
-            ChatWindowMsg(
-                scope = "home",
-                conversation_id = "conv-new",
-                entries =
-                listOf(
-                    ChatWindowEntry(
-                        id = "c1",
-                        seq = 1,
-                        role = ChatRole.CHAT_ROLE_USER,
-                        text = "canon-1",
-                        created_at = "t",
-                    ),
-                    ChatWindowEntry(
-                        id = "c2",
-                        seq = 2,
-                        role = ChatRole.CHAT_ROLE_ASSISTANT,
-                        text = "canon-2",
-                        created_at = "t",
-                    ),
-                ),
-            ),
-        )
-
-        val home = vm.chatMessagesByApp.value["home"]!!
-        assertEquals(2, home.size)
-        assertEquals("canon-1", home[0].text)
-        assertEquals("canon-2", home[1].text)
-        assertEquals("conv-new", home[0].conversation_id)
-        val weather = vm.chatMessagesByApp.value["weather"]!!
-        assertEquals(1, weather.size)
-        assertEquals("weather-mine", weather[0].text)
-    }
-
-    @Test
-    fun `chatWindow preserves optimistic bubbles whose id is not in entries`() {
-        vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
-        vm.handleChatWindowForTest(
-            ChatWindowMsg(scope = "home", conversation_id = "conv-1", entries = emptyList()),
-        )
-        vm.sendChatInput("home", "pending-optimistic")
-        val optimistic = vm.chatMessagesByApp.value["home"]!!.first()
-        assertNotNull(optimistic.client_msg_id)
-        assertEquals("conv-1", optimistic.conversation_id)
-
-        vm.handleChatWindowForTest(
-            ChatWindowMsg(
-                scope = "home",
-                conversation_id = "conv-1",
-                entries =
-                listOf(
-                    ChatWindowEntry(
-                        id = "server-1",
-                        seq = 1,
-                        role = ChatRole.CHAT_ROLE_USER,
-                        text = "previously-acked",
-                        created_at = "t",
-                    ),
-                ),
-            ),
-        )
-
-        val list = vm.chatMessagesByApp.value["home"]!!
-        assertEquals(2, list.size)
-        assertEquals("previously-acked", list[0].text)
-        assertEquals("pending-optimistic", list[1].text)
-        assertEquals(optimistic.client_msg_id, list[1].client_msg_id)
-    }
-
-    @Test
-    fun `chatWindow drops server-acked entries whose id DOES appear in entries`() {
-        vm.simulateChatMessage(
-            ChatMessage(
-                id = "X",
-                scope = "home",
-                conversation_id = "c",
-                role = ChatRole.CHAT_ROLE_USER,
-                text = "first",
-                timestamp = "t",
-            ),
-        )
-        vm.handleChatWindowForTest(
-            ChatWindowMsg(
-                scope = "home",
-                conversation_id = "c",
-                entries =
-                listOf(
-                    ChatWindowEntry(
-                        id = "X",
-                        seq = 1,
-                        role = ChatRole.CHAT_ROLE_USER,
-                        text = "first-canonical",
-                        created_at = "t",
-                    ),
-                ),
-            ),
-        )
-        val list = vm.chatMessagesByApp.value["home"]!!
-        assertEquals(1, list.size)
-        assertEquals("first-canonical", list[0].text)
-    }
-
-    // -----------------------------------------------------------------------
     // Optimistic TTL (15s → unsent) + retry
     // -----------------------------------------------------------------------
 
@@ -839,44 +694,6 @@ class AppViewModelTest {
             // (TURN_STATUS_UNSPECIFIED in the proto enum — never sent on the wire).
             assertEquals(AppViewModel.UNSENT_STATUS, bubble.status)
             assertEquals(emptySet<String>(), vm.thinkingScopes.value)
-        } finally {
-            Dispatchers.resetMain()
-            Dispatchers.setMain(UnconfinedTestDispatcher())
-        }
-    }
-
-    @Test
-    fun `server echo before 15s cancels the TTL so the bubble does not flip to unsent`() {
-        val scheduler = TestCoroutineScheduler()
-        Dispatchers.resetMain()
-        Dispatchers.setMain(StandardTestDispatcher(scheduler))
-        val vm = AppViewModel()
-        try {
-            vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
-            vm.sendChatInput("home", "hi")
-            val cmid =
-                vm.chatMessagesByApp.value["home"]!!
-                    .single()
-                    .client_msg_id!!
-
-            vm.simulateChatMessage(
-                ChatMessage(
-                    id = "server-1",
-                    scope = "home",
-                    conversation_id = "conv",
-                    role = ChatRole.CHAT_ROLE_USER,
-                    text = "hi",
-                    timestamp = "t",
-                    client_msg_id = cmid,
-                    status = TurnStatus.TURN_STATUS_RUNNING,
-                ),
-            )
-
-            scheduler.advanceTimeBy(AppViewModel.OPTIMISTIC_TTL_MS + 100)
-            scheduler.runCurrent()
-
-            val bubble = vm.chatMessagesByApp.value["home"]!!.single { it.client_msg_id == cmid }
-            assertEquals(TurnStatus.TURN_STATUS_RUNNING, bubble.status)
         } finally {
             Dispatchers.resetMain()
             Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -937,28 +754,6 @@ class AppViewModelTest {
         )
     }
 
-    @Test
-    fun `chatWindow with empty entries clears the scope's log (except optimistic)`() {
-        vm.simulateChatMessage(
-            ChatMessage(
-                id = "h1",
-                scope = "home",
-                conversation_id = "c",
-                role = ChatRole.CHAT_ROLE_USER,
-                text = "will be gone",
-                timestamp = "t",
-            ),
-        )
-        vm.handleChatWindowForTest(
-            ChatWindowMsg(
-                scope = "home",
-                conversation_id = "c-new",
-                entries = emptyList(),
-            ),
-        )
-        assertTrue(vm.chatMessagesByApp.value["home"]!!.isEmpty())
-    }
-
     // -----------------------------------------------------------------------
     // resetNotice (sibling-reset banner)
     // -----------------------------------------------------------------------
@@ -1004,70 +799,6 @@ class AppViewModelTest {
         assertEquals("c2", byScope["app:tracker"]?.conversationId)
     }
 
-    // -----------------------------------------------------------------------
-    // chatUpdate queue-and-drain
-    // -----------------------------------------------------------------------
-
-    @Test
-    fun `chatUpdate for unknown row is queued, not applied`() {
-        vm.handleChatUpdateForTest(
-            ChatUpdateMsg(
-                scope = "home",
-                conversation_id = "c",
-                id = "X",
-                status = TurnStatus.TURN_STATUS_RUNNING,
-            ),
-        )
-
-        assertTrue(
-            "chatUpdate for unknown id must not introduce a row",
-            vm.chatMessagesByApp.value["home"].isNullOrEmpty(),
-        )
-        assertEquals(
-            "queue must hold the unmatched update keyed by id",
-            setOf("X"),
-            vm.pendingUpdateIdsForTest(),
-        )
-    }
-
-    @Test
-    fun `queued chatUpdate is applied when matching chat arrives`() {
-        vm.handleChatUpdateForTest(
-            ChatUpdateMsg(
-                scope = "home",
-                conversation_id = "c",
-                id = "X",
-                status = TurnStatus.TURN_STATUS_RUNNING,
-            ),
-        )
-        assertEquals(setOf("X"), vm.pendingUpdateIdsForTest())
-
-        vm.simulateChatMessage(
-            ChatMessage(
-                id = "X",
-                scope = "home",
-                conversation_id = "c",
-                role = ChatRole.CHAT_ROLE_USER,
-                text = "mid-race",
-                timestamp = "t",
-                status = TurnStatus.TURN_STATUS_PENDING,
-            ),
-        )
-
-        val rows = vm.chatMessagesByApp.value["home"]!!
-        assertEquals(1, rows.size)
-        assertEquals("X", rows[0].id)
-        assertEquals(
-            "queued chatUpdate must win over the incoming pending status",
-            TurnStatus.TURN_STATUS_RUNNING,
-            rows[0].status,
-        )
-        assertTrue(
-            "pending map must be empty after a successful drain",
-            vm.pendingUpdateIdsForTest().isEmpty(),
-        )
-    }
-
     @Test
     fun `resetNotice banner auto-clears after the flash window`() {
         val scheduler = TestCoroutineScheduler()
@@ -1103,8 +834,91 @@ class AppViewModelTest {
     // -----------------------------------------------------------------------
 
     @Test
+    fun `a message queued offline claims the conversation the chat snapshot named`() {
+        val queue = OfflineQueue(tmp.newFolder("files"))
+        val transport = CapturingTransport()
+        vm.attachForTest(transport, queue)
+        vm.handleProjectionSnapshotForTest(chatSnapshot(scope = "home", conversationId = "conv-A"))
+
+        vm.sendChatInput("home", "typed while offline")
+        assertEquals("conv-A", queue.peek().single().originConversationId)
+
+        // The replay is where the claim reaches the wire.
+        vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
+        vm.flushOfflineQueueForTest()
+        val replay = transport.sent.mapNotNull { it.chat_input }.single()
+        assertEquals("typed while offline", replay.text)
+        assertEquals("conv-A", replay.origin_conversation_id)
+    }
+
+    @Test
+    fun `a snapshot with no conversation yet makes a queued message claim nothing`() {
+        val queue = OfflineQueue(tmp.newFolder("files"))
+        vm.attachForTest(CapturingTransport(), queue)
+        vm.handleProjectionSnapshotForTest(chatSnapshot(scope = "home", conversationId = "conv-A"))
+        // The scope was unbound (app reinstalled, host state wiped): no claim now.
+        vm.handleProjectionSnapshotForTest(chatSnapshot(scope = "home", conversationId = ""))
+
+        vm.sendChatInput("home", "typed while offline")
+
+        assertNull(queue.peek().single().originConversationId)
+    }
+
+    @Test
+    fun `a refusal naming a queued message ends its bubble instead of leaving it looking sent`() {
+        val queue = OfflineQueue(tmp.newFolder("files"))
+        vm.attachForTest(CapturingTransport(), queue)
+        vm.handleProjectionSnapshotForTest(chatSnapshot(scope = "home", conversationId = "conv-A"))
+        vm.sendChatInput("home", "typed while offline")
+        val cmid = vm.chatMessagesByApp.value["home"]!!
+            .single()
+            .client_msg_id!!
+
+        vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
+        vm.flushOfflineQueueForTest()
+        assertTrue("the replay consumed the queued item", queue.peek().isEmpty())
+        vm.handleTransportErrorForTest(
+            ErrorMessage(
+                code = ProtocolErrorCode.PROTOCOL_ERROR_CODE_STALE_CONVERSATION,
+                message = "the conversation moved on while this message was queued",
+                client_msg_id = cmid,
+            ),
+        )
+
+        val bubble = vm.chatMessagesByApp.value["home"]!!.single()
+        assertEquals(AppViewModel.UNSENT_STATUS, bubble.status)
+        assertTrue("nothing is re-queued", queue.peek().isEmpty())
+    }
+
+    @Test
+    fun `a refusal naming a live send ends its pending bubble`() {
+        vm.attachForTest(CapturingTransport(), null)
+        vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
+        vm.sendChatInput("home", "hi")
+        val cmid = vm.chatMessagesByApp.value["home"]!!
+            .single()
+            .client_msg_id!!
+
+        vm.handleTransportErrorForTest(
+            ErrorMessage(
+                code = ProtocolErrorCode.PROTOCOL_ERROR_CODE_RATE_LIMITED,
+                message = "slow down",
+                client_msg_id = cmid,
+            ),
+        )
+
+        assertEquals(
+            AppViewModel.UNSENT_STATUS,
+            vm.chatMessagesByApp.value["home"]!!
+                .single()
+                .status,
+        )
+        assertEquals(emptySet<String>(), vm.thinkingScopes.value)
+    }
+
+    @Test
     fun `stale_conversation error emits a transient notice`() {
-        val notices = mutableListOf<String>()
+        val notices = mutableListOf<TransientNotice>()
         val job =
             CoroutineScope(Dispatchers.Unconfined).launch {
                 vm.transientNotice.collect { notices.add(it) }
@@ -1120,8 +934,8 @@ class AppViewModelTest {
 
             assertEquals(1, notices.size)
             assertTrue(
-                "notice should mention dropped / advanced wording; got: ${notices[0]}",
-                notices[0].contains("conversation advanced", ignoreCase = true),
+                "notice should mention dropped / advanced wording; got: ${notices[0].text}",
+                notices[0].text.contains("conversation advanced", ignoreCase = true),
             )
         } finally {
             job.cancel()
@@ -1129,70 +943,8 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `unmatched chatUpdate TTL-evicts after PENDING_UPDATE_TTL_MS`() {
-        val scheduler = TestCoroutineScheduler()
-        Dispatchers.resetMain()
-        Dispatchers.setMain(StandardTestDispatcher(scheduler))
-        val vm = AppViewModel()
-        try {
-            vm.handleChatUpdateForTest(
-                ChatUpdateMsg(
-                    scope = "home",
-                    conversation_id = "c",
-                    id = "Y",
-                    status = TurnStatus.TURN_STATUS_RUNNING,
-                ),
-            )
-            scheduler.runCurrent()
-            assertEquals(setOf("Y"), vm.pendingUpdateIdsForTest())
-
-            scheduler.advanceTimeBy(AppViewModel.PENDING_UPDATE_TTL_MS + 1_000)
-            scheduler.runCurrent()
-
-            assertTrue(
-                "post-TTL: entry evicted (no leak)",
-                vm.pendingUpdateIdsForTest().isEmpty(),
-            )
-            assertTrue(vm.chatMessagesByApp.value["home"].isNullOrEmpty())
-        } finally {
-            Dispatchers.resetMain()
-            Dispatchers.setMain(UnconfinedTestDispatcher())
-        }
-    }
-
-    @Test
-    fun `chatWindow drops optimistic bubble from stale conversation on REPLACE`() {
-        vm.simulateChatMessage(
-            ChatMessage(
-                id = "echo-x",
-                scope = "home",
-                conversation_id = "conv-X",
-                role = ChatRole.CHAT_ROLE_USER,
-                text = "stamped on archived conv",
-                timestamp = "t",
-                client_msg_id = "cmi-stale",
-            ),
-        )
-        assertEquals(1, vm.chatMessagesByApp.value["home"]!!.size)
-
-        vm.handleChatWindowForTest(
-            ChatWindowMsg(
-                scope = "home",
-                conversation_id = "conv-Y",
-                entries = emptyList(),
-            ),
-        )
-
-        val home = vm.chatMessagesByApp.value["home"]!!
-        assertTrue(
-            "optimistic bubble from archived conv X must not survive REPLACE to conv Y",
-            home.isEmpty(),
-        )
-    }
-
-    @Test
     fun `non-stale error codes do not emit the stale_conversation notice`() {
-        val notices = mutableListOf<String>()
+        val notices = mutableListOf<TransientNotice>()
         val job =
             CoroutineScope(Dispatchers.Unconfined).launch {
                 vm.transientNotice.collect { notices.add(it) }
@@ -1207,7 +959,7 @@ class AppViewModelTest {
             )
             assertTrue(
                 "rate_limited must not trigger the stale_conversation notice",
-                notices.none { it.contains("conversation advanced", ignoreCase = true) },
+                notices.none { it.text.contains("conversation advanced", ignoreCase = true) },
             )
         } finally {
             job.cancel()
@@ -1272,11 +1024,12 @@ class AppViewModelTest {
 
     @Test
     fun `handleChatHistory prepends entries deduped by id`() {
-        // Seed the log with an existing entry.
-        vm.handleChatWindowForTest(
-            ChatWindowMsg(
+        // Seed the log with an existing entry. A snapshot seeds the load-older
+        // state for its scope, so the in-flight mark has to come AFTER it.
+        vm.handleProjectionSnapshotForTest(
+            chatSnapshot(
                 scope = "home",
-                conversation_id = "conv-1",
+                conversationId = "conv-1",
                 entries =
                 listOf(
                     ChatWindowEntry(
@@ -1290,6 +1043,10 @@ class AppViewModelTest {
             ),
         )
         assertEquals(1, vm.chatMessagesByApp.value["home"]!!.size)
+
+        // A page is only accepted while a fetch is in flight for the scope
+        // (see handleChatHistory) — that is what discards a post-reset page.
+        vm.setLoadOlderInflightForTest("home", generation = 0L)
 
         // Server responds with older history that overlaps on "existing".
         vm.handleChatHistoryForTest(
@@ -1327,9 +1084,8 @@ class AppViewModelTest {
 
     @Test
     fun `handleChatHistory with hasMore=false transitions state to EXHAUSTED`() {
-        vm.handleChatWindowForTest(
-            ChatWindowMsg(scope = "home", conversation_id = "conv-1", entries = emptyList()),
-        )
+        vm.handleProjectionSnapshotForTest(chatSnapshot(scope = "home", conversationId = "conv-1"))
+        vm.setLoadOlderInflightForTest("home", generation = 0L)
 
         vm.handleChatHistoryForTest(
             ChatHistoryMsg(
@@ -1346,9 +1102,8 @@ class AppViewModelTest {
 
     @Test
     fun `handleChatHistory with hasMore=true leaves state IDLE`() {
-        vm.handleChatWindowForTest(
-            ChatWindowMsg(scope = "home", conversation_id = "conv-1", entries = emptyList()),
-        )
+        vm.handleProjectionSnapshotForTest(chatSnapshot(scope = "home", conversationId = "conv-1"))
+        vm.setLoadOlderInflightForTest("home", generation = 0L)
 
         vm.handleChatHistoryForTest(
             ChatHistoryMsg(
@@ -1373,13 +1128,11 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `handleChatHistory with mismatched conversationId is discarded (post-reset stale)`() {
-        // Seed current conversation.
-        vm.handleChatWindowForTest(
-            ChatWindowMsg(scope = "home", conversation_id = "conv-new", entries = emptyList()),
-        )
+    fun `handleChatHistory for a page nobody asked for is discarded`() {
+        vm.handleProjectionSnapshotForTest(chatSnapshot(scope = "home", conversationId = "conv-new"))
 
-        // Server responds with history for the OLD conversation (reset happened mid-flight).
+        // Nothing in flight for the scope: this page cannot be the answer to a
+        // request this client made.
         vm.handleChatHistoryForTest(
             ChatHistoryMsg(
                 scope = "home",
@@ -1398,29 +1151,171 @@ class AppViewModelTest {
             ),
         )
 
-        // Log must be untouched — stale response discarded.
         assertTrue(vm.chatMessagesByApp.value["home"]!!.isEmpty())
-        // State must reset to IDLE so fresh requests can proceed.
-        val state = vm.loadOlder.value["home"]?.state
-        assertEquals(AppViewModel.LoadOlderState.IDLE, state)
+    }
+
+    @Test
+    fun `handleChatHistory for a superseded generation is discarded`() {
+        // A fetch goes out under generation 3...
+        vm.setLoadOlderInflightForTest("home", generation = 3L)
+        // ...then the scope rebinds (reset / replaced app row) to generation 4.
+        vm.setStampGenerationForTest("home", 4L)
+
+        vm.handleChatHistoryForTest(
+            ChatHistoryMsg(
+                scope = "home",
+                conversation_id = "conv-old",
+                entries =
+                listOf(
+                    ChatWindowEntry(
+                        id = "stale-1",
+                        seq = 1,
+                        role = ChatRole.CHAT_ROLE_USER,
+                        text = "stale",
+                        created_at = "t",
+                    ),
+                ),
+                has_more = true,
+            ),
+        )
+
+        assertTrue(vm.chatMessagesByApp.value["home"].orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `a chat snapshot seeds the paging cursor and can reach EXHAUSTED`() {
+        // has_more=false on the authoritative window is the only thing that can
+        // tell a client it is already at the beginning of the conversation.
+        vm.handleProjectionSnapshotForTest(
+            ProjectionSnapshot(
+                stamp = Stamp(epoch = 7L, generation = 2L, revision = 11L),
+                resource = ResourceId(
+                    kind = ProjectionResourceKind.PROJECTION_RESOURCE_KIND_CHAT,
+                    scope = "home",
+                ),
+                chat = ChatSnapshot(
+                    entries = listOf(
+                        ChatWindowEntry(
+                            id = "m1",
+                            seq = 40,
+                            role = ChatRole.CHAT_ROLE_USER,
+                            text = "hi",
+                            created_at = "t",
+                        ),
+                    ),
+                    through_seq = 40L,
+                    has_more = false,
+                ),
+            ),
+        )
+
+        assertEquals(
+            AppViewModel.LoadOlderState.EXHAUSTED,
+            vm.loadOlder.value["home"]?.state,
+        )
+        assertEquals(40L, vm.minSeqForTest("home")!!)
+    }
+
+    @Test
+    fun `a RUNNING turn status marks the scope thinking without a local send`() {
+        // Server state, not an echo: this device never sent the prompt.
+        vm.handleProjectionSnapshotForTest(
+            ProjectionSnapshot(
+                stamp = Stamp(epoch = 7L, generation = 2L, revision = 11L),
+                resource = ResourceId(
+                    kind = ProjectionResourceKind.PROJECTION_RESOURCE_KIND_CHAT,
+                    scope = "home",
+                ),
+                chat = ChatSnapshot(
+                    entries = emptyList(),
+                    through_seq = -1L,
+                    has_more = false,
+                    turn_status = TurnStatus.TURN_STATUS_RUNNING,
+                ),
+            ),
+        )
+        assertTrue(vm.thinkingScopes.value.contains("home"))
+
+        vm.handleProjectionSnapshotForTest(
+            ProjectionSnapshot(
+                stamp = Stamp(epoch = 7L, generation = 2L, revision = 12L),
+                resource = ResourceId(
+                    kind = ProjectionResourceKind.PROJECTION_RESOURCE_KIND_CHAT,
+                    scope = "home",
+                ),
+                chat = ChatSnapshot(
+                    entries = emptyList(),
+                    through_seq = -1L,
+                    has_more = false,
+                    turn_status = TurnStatus.TURN_STATUS_COMPLETED,
+                ),
+            ),
+        )
+        assertTrue(!vm.thinkingScopes.value.contains("home"))
+    }
+
+    @Test
+    fun `every non-OK ui action status reaches the user`() {
+        val notices = mutableListOf<TransientNotice>()
+        val job =
+            CoroutineScope(Dispatchers.Unconfined).launch {
+                vm.transientNotice.collect { notices.add(it) }
+            }
+        try {
+            runUiActionStatuses()
+
+            assertEquals(3, notices.size)
+            assertTrue(notices[0].text.contains("amount"))
+            assertTrue(notices[1].text.contains("busy"))
+            assertEquals("the ledger is closed", notices[2].text)
+        } finally {
+            job.cancel()
+        }
+    }
+
+    /** The four statuses a tap can come back with, in order. */
+    private fun runUiActionStatuses() {
+        vm.handleUiActionResult(
+            UiActionResult(
+                client_command_id = "c-1",
+                status = UiActionStatus.UI_ACTION_STATUS_MISSING_INPUTS,
+                fields = listOf("amount", "description"),
+            ),
+        )
+        vm.handleUiActionResult(
+            UiActionResult(
+                client_command_id = "c-2",
+                status = UiActionStatus.UI_ACTION_STATUS_BUSY,
+            ),
+        )
+        vm.handleUiActionResult(
+            UiActionResult(
+                client_command_id = "c-3",
+                status = UiActionStatus.UI_ACTION_STATUS_ERROR,
+                error = "the ledger is closed",
+            ),
+        )
+        // OK is the one status with no message: the face refresh IS the feedback.
+        vm.handleUiActionResult(
+            UiActionResult(client_command_id = "c-4", status = UiActionStatus.UI_ACTION_STATUS_OK),
+        )
     }
 
     @Test
     fun `loadOlderChat is no-op while LOADING and transitions to LOADING when IDLE`() {
-        // Set up a connected transport stub so we can intercept sendFetchOlder.
-        val fetchOlderCalls = mutableListOf<Pair<String, Long>>()
+        val transport = CapturingTransport()
+        vm.attachForTest(transport, null)
+        vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
         vm.setLoadOlderStateForTest("home", AppViewModel.LoadOlderState.LOADING)
 
         // LOADING → no-op
         vm.loadOlderChat("home")
-        assertTrue("LOADING must be a no-op", fetchOlderCalls.isEmpty())
+        assertTrue("LOADING must be a no-op", transport.sent.none { it.fetch_older != null })
 
-        // Reset to IDLE and verify the call would proceed (no transport connected,
-        // so sendFetchOlder on null transport is safely swallowed — we verify
-        // state transition instead).
         vm.setLoadOlderStateForTest("home", AppViewModel.LoadOlderState.IDLE)
-        // Set a fake conversationId so inflightConvId is set.
-        vm.setConversationIdForTest("home", "conv-x")
+        // The in-flight marker is the scope's stamp generation, so a page that
+        // lands after a rebind can be told apart from the one we asked for.
+        vm.setStampGenerationForTest("home", 5L)
         vm.loadOlderChat("home")
 
         // State should move to LOADING.
@@ -1429,7 +1324,217 @@ class AppViewModelTest {
             AppViewModel.LoadOlderState.LOADING,
             vm.loadOlder.value["home"]?.state,
         )
-        assertEquals("conv-x", vm.loadOlder.value["home"]?.inflightConvId)
+        assertEquals(5L, vm.loadOlder.value["home"]?.inflightGeneration)
+        assertEquals("home", transport.sent.single { it.fetch_older != null }.fetch_older!!.scope)
+    }
+
+    @Test
+    fun `a page request in flight when the socket drops is given up`() {
+        val transport = CapturingTransport()
+        vm.attachForTest(transport, null)
+        vm.wireTransportCallbacksForTest(transport)
+        vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
+        vm.loadOlderChat("home")
+        assertEquals(AppViewModel.LoadOlderState.LOADING, vm.loadOlder.value["home"]?.state)
+
+        transport.onConnectionState!!.invoke(MoumantaiTransport.ConnectionState.DISCONNECTED)
+
+        assertEquals(AppViewModel.LoadOlderState.IDLE, vm.loadOlder.value["home"]?.state)
+        assertNull(vm.loadOlder.value["home"]?.inflightGeneration)
+    }
+
+    @Test
+    fun `load older while disconnected sends nothing and stays idle`() {
+        val transport = CapturingTransport()
+        vm.attachForTest(transport, null)
+
+        vm.loadOlderChat("home")
+
+        assertTrue(transport.sent.none { it.fetch_older != null })
+        assertTrue(vm.loadOlder.value["home"]?.state != AppViewModel.LoadOlderState.LOADING)
+    }
+
+    @Test
+    fun `an error naming no send gives up an in-flight page request`() {
+        vm.attachForTest(CapturingTransport(), null)
+        vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
+        vm.loadOlderChat("home")
+        assertEquals(AppViewModel.LoadOlderState.LOADING, vm.loadOlder.value["home"]?.state)
+
+        vm.handleTransportErrorForTest(
+            ErrorMessage(code = ProtocolErrorCode.PROTOCOL_ERROR_CODE_RATE_LIMITED, message = "too many fetchs"),
+        )
+
+        assertEquals(AppViewModel.LoadOlderState.IDLE, vm.loadOlder.value["home"]?.state)
+    }
+
+    // -----------------------------------------------------------------------
+    // Fresh and reset chats
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `no turn yet on a fresh chat reads as idle`() {
+        vm.handleProjectionSnapshotForTest(
+            chatSnapshot(scope = "home", conversationId = "", turnStatus = TurnStatus.TURN_STATUS_UNSPECIFIED),
+        )
+
+        assertTrue(vm.thinkingScopes.value.isEmpty())
+    }
+
+    @Test
+    fun `a reset window replaces the log and its no-turn-yet status reads as idle`() {
+        vm.handleProjectionSnapshotForTest(
+            chatSnapshot(
+                scope = "home",
+                conversationId = "conv-A",
+                entries = listOf(
+                    ChatWindowEntry(id = "m1", seq = 4L, role = ChatRole.CHAT_ROLE_USER, text = "hi", client_msg_id = "cmid-other-device"),
+                ),
+                turnStatus = TurnStatus.TURN_STATUS_RUNNING,
+            ),
+        )
+        assertTrue("home" in vm.thinkingScopes.value)
+
+        vm.handleProjectionSnapshotForTest(
+            chatSnapshot(
+                scope = "home",
+                conversationId = "conv-B",
+                generation = 3L,
+                entries = listOf(
+                    ChatWindowEntry(id = "divider-3", seq = 5L, role = ChatRole.CHAT_ROLE_SYSTEM, text = "reset"),
+                ),
+                turnStatus = TurnStatus.TURN_STATUS_UNSPECIFIED,
+            ),
+        )
+
+        assertEquals(listOf("divider-3"), vm.chatMessagesByApp.value["home"]!!.map { it.id })
+        assertTrue(vm.thinkingScopes.value.isEmpty())
+    }
+
+    @Test
+    fun `loaded older pages survive the next window and go on a rebind`() {
+        val transport = CapturingTransport()
+        vm.attachForTest(transport, null)
+        vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
+        vm.handleProjectionSnapshotForTest(
+            chatSnapshot(scope = "home", conversationId = "conv-A", entries = chatRows(100L..149L), hasMore = true),
+        )
+        // Two pages back: a window plus two pages is more than one window's worth.
+        for (page in listOf(50L..99L, 0L..49L)) {
+            vm.loadOlderChat("home")
+            vm.handleChatHistoryForTest(
+                ChatHistoryMsg(scope = "home", conversation_id = "conv-A", entries = chatRows(page), has_more = true),
+            )
+        }
+        assertEquals(listOf(100L, 50L), transport.sent.mapNotNull { it.fetch_older?.before_seq })
+        assertEquals((0L..149L).map { "m$it" }, vm.chatMessagesByApp.value["home"]!!.map { it.id })
+
+        // The window moves on by one row. Everything older than it stays,
+        // including the row that just slid out of it.
+        vm.handleProjectionDeltaForTest(
+            ProjectionDelta(
+                stamp = Stamp(epoch = 7L, generation = 2L, revision = 1L),
+                resource = ResourceId(kind = ProjectionResourceKind.PROJECTION_RESOURCE_KIND_CHAT, scope = "home"),
+                chat = ChatDelta(entries = chatRows(101L..150L)),
+            ),
+        )
+        assertEquals((0L..150L).map { "m$it" }, vm.chatMessagesByApp.value["home"]!!.map { it.id })
+        assertEquals(0L, vm.minSeqForTest("home"))
+
+        // A reset rebinds the scope: the pages belong to another log.
+        vm.handleProjectionSnapshotForTest(
+            chatSnapshot(
+                scope = "home",
+                conversationId = "conv-B",
+                generation = 3L,
+                entries = listOf(ChatWindowEntry(id = "divider-3", seq = 151L, role = ChatRole.CHAT_ROLE_SYSTEM, text = "reset")),
+            ),
+        )
+        assertEquals(listOf("divider-3"), vm.chatMessagesByApp.value["home"]!!.map { it.id })
+        assertEquals(151L, vm.minSeqForTest("home"))
+    }
+
+    @Test
+    fun `a page that would overflow the log keeps its newest rows and ends paging`() {
+        vm.attachForTest(CapturingTransport(), null)
+        vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
+        val held = AppViewModel.CHAT_LOG_CAP - 10
+        vm.handleProjectionSnapshotForTest(
+            chatSnapshot(scope = "home", conversationId = "conv-A", entries = chatRows(1000L until 1000L + held), hasMore = true),
+        )
+
+        vm.loadOlderChat("home")
+        vm.handleChatHistoryForTest(
+            ChatHistoryMsg(scope = "home", conversation_id = "conv-A", entries = chatRows(950L..999L), has_more = true),
+        )
+
+        val log = vm.chatMessagesByApp.value["home"]!!
+        assertEquals(AppViewModel.CHAT_LOG_CAP, log.size)
+        // The rows adjacent to what was held, so the log has no gap...
+        assertEquals("m990", log.first().id)
+        assertEquals(990L, vm.minSeqForTest("home"))
+        // ...and no further page it would have to drop again.
+        assertEquals(AppViewModel.LoadOlderState.EXHAUSTED, vm.loadOlder.value["home"]?.state)
+    }
+
+    @Test
+    fun `a reset notice leaves the fresh snapshot's paging alone`() {
+        // The snapshot of the reset conversation may land before the notice.
+        vm.handleProjectionSnapshotForTest(
+            chatSnapshot(
+                scope = "home",
+                conversationId = "conv-B",
+                generation = 3L,
+                entries = listOf(
+                    ChatWindowEntry(id = "divider-3", seq = 5L, role = ChatRole.CHAT_ROLE_SYSTEM, text = "reset"),
+                ),
+                hasMore = false,
+            ),
+        )
+        assertEquals(AppViewModel.LoadOlderState.EXHAUSTED, vm.loadOlder.value["home"]?.state)
+
+        vm.handleResetNotice(
+            ResetNoticeMsg(
+                scope = "home",
+                conversation_id = "conv-B",
+                requester_session_id = "another-device",
+                timestamp = "2026-09-27T12:00:00Z",
+            ),
+        )
+
+        assertEquals("conv-B", vm.resetNoticeByScope.value["home"]?.conversationId)
+        assertEquals(AppViewModel.LoadOlderState.EXHAUSTED, vm.loadOlder.value["home"]?.state)
+        assertEquals(5L, vm.minSeqForTest("home"))
+    }
+
+    // -----------------------------------------------------------------------
+    // Held image bytes
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `only the newest unsent images are held for a retry`() {
+        val transport = CapturingTransport()
+        vm.attachForTest(transport, null)
+        vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
+        val sends = AppViewModel.PENDING_IMAGE_LIMIT + 1
+        repeat(sends) { i -> vm.sendChatInput("home", "photo $i", imageBytes = byteArrayOf(i.toByte())) }
+        val cmids = vm.chatMessagesByApp.value["home"]!!.map { it.client_msg_id!! }
+        // Every one is refused and never retried — until now.
+        for (cmid in cmids) {
+            vm.handleTransportErrorForTest(
+                ErrorMessage(code = ProtocolErrorCode.PROTOCOL_ERROR_CODE_RATE_LIMITED, message = "slow down", client_msg_id = cmid),
+            )
+        }
+        transport.sent.clear()
+
+        vm.retryChatMessage("home", cmids.last())
+        vm.retryChatMessage("home", cmids.first())
+
+        val (newest, oldest) = transport.sent.mapNotNull { it.chat_input }
+        assertEquals("photo ${sends - 1}", newest.text)
+        assertEquals("the newest image is re-attached", byteArrayOf((sends - 1).toByte()).toList(), newest.image_data?.toByteArray()?.toList())
+        assertEquals("photo 0", oldest.text)
+        assertNull("the oldest was let go", oldest.image_data)
     }
 
     @Test
@@ -1439,6 +1544,253 @@ class AppViewModelTest {
         // State must remain EXHAUSTED.
         assertEquals(AppViewModel.LoadOlderState.EXHAUSTED, vm.loadOlder.value["home"]?.state)
     }
+
+    // -----------------------------------------------------------------------
+    // sendAction — what actually reaches the transport
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `sendAction sends the component id as action_id, not the tool name`() {
+        val transport = attachRecordingTransport()
+        seedTappableFace(appId = "diet-tracker", faceId = "today")
+
+        vm.sendAction("add-btn", Action(tool = "add_entry"))
+
+        val call = transport.invokeActions.single()
+        assertEquals("add-btn", call.actionId)
+        // The server's face registry indexes components; the same tool wired to
+        // two controls is two taps and only the component id tells them apart.
+        assertTrue("the tool name must not be the tap identity", call.actionId != "add_entry")
+    }
+
+    @Test
+    fun `sendAction still names its face, its app and its resolved inputs`() {
+        val transport = attachRecordingTransport()
+        seedTappableFace(appId = "diet-tracker", faceId = "today", data = mapOf("kcal" to 420.0))
+
+        vm.sendAction(
+            "add-btn",
+            Action(tool = "add_entry", args = mapOf("kcal" to mapOf("path" to "/kcal"))),
+        )
+
+        val call = transport.invokeActions.single()
+        assertEquals("today", call.sourceFaceId)
+        assertEquals("diet-tracker", call.appId)
+        assertEquals(420.0, call.args?.get("kcal"))
+        assertTrue("client_command_id must be present", call.clientCommandId.isNotBlank())
+        // A plain tap makes no escalation claim — the control's own `ask_agent`
+        // is what the server consults when validation fails.
+        assertNull(call.ask)
+    }
+
+    @Test
+    fun `a tap states the app build the face was rendered from`() {
+        val transport = attachRecordingTransport()
+        seedTappableFace(appId = "diet-tracker", faceId = "today", generation = 7L)
+
+        vm.sendAction("add-btn", Action(tool = "add_entry"))
+
+        assertEquals(7L, transport.invokeActions.single().appBuild)
+    }
+
+    @Test
+    fun `a tap on an unstamped face claims no build at all`() {
+        // Absent is NOT the same as claiming 0: the server only checks a client
+        // that makes a claim, and a face with no stamp has none to make.
+        val transport = attachRecordingTransport()
+        seedTappableFace(appId = "diet-tracker", faceId = "today", generation = null)
+
+        vm.sendAction("add-btn", Action(tool = "add_entry"))
+
+        assertNull(transport.invokeActions.single().appBuild)
+    }
+
+    @Test
+    fun `taking the missing_inputs escalation re-sends the same tap with ask`() {
+        val transport = attachRecordingTransport()
+        seedTappableFace(appId = "diet-tracker", faceId = "today")
+        vm.sendAction("add-btn", Action(tool = "add_entry", ask_agent = "How many calories?"))
+
+        val notices = mutableListOf<TransientNotice>()
+        val job =
+            CoroutineScope(Dispatchers.Unconfined).launch {
+                vm.transientNotice.collect { notices.add(it) }
+            }
+        try {
+            vm.handleUiActionResult(
+                UiActionResult(
+                    client_command_id = transport.invokeActions[0].clientCommandId,
+                    status = UiActionStatus.UI_ACTION_STATUS_MISSING_INPUTS,
+                    fields = listOf("kcal"),
+                ),
+            )
+            // The author's own wording, not the field list, when they wrote one.
+            assertEquals("How many calories?", notices.single().text)
+            notices.single().action!!.invoke()
+        } finally {
+            job.cancel()
+        }
+
+        assertEquals(2, transport.invokeActions.size)
+        val resend = transport.invokeActions[1]
+        assertEquals("add-btn", resend.actionId)
+        assertEquals(true, resend.ask)
+        // A fresh command id: the server dedups on it, so a re-send that reused
+        // the first one would be swallowed.
+        assertTrue(resend.clientCommandId != transport.invokeActions[0].clientCommandId)
+    }
+
+    @Test
+    fun `a re-send is refused once the user has swiped to another app`() {
+        // `InvokeActionMsg` names only the face, so a re-send after a swipe
+        // would run the remembered action against the app now on screen.
+        val transport = attachRecordingTransport()
+        seedTappableFace(appId = "diet-tracker", faceId = "today")
+        vm.handleAppListForTest(
+            AppListMsg(
+                apps =
+                listOf(
+                    AppInfo(app_id = "diet-tracker", label = "Diet", icon = "restaurant", position = 0),
+                    AppInfo(app_id = "budget", label = "Budget", icon = "payments", position = 1),
+                ),
+            ),
+        )
+        vm.sendAction("add-btn", Action(tool = "add_entry"))
+
+        val notices = mutableListOf<TransientNotice>()
+        val job =
+            CoroutineScope(Dispatchers.Unconfined).launch {
+                vm.transientNotice.collect { notices.add(it) }
+            }
+        try {
+            vm.handleUiActionResult(
+                UiActionResult(
+                    client_command_id = transport.invokeActions[0].clientCommandId,
+                    status = UiActionStatus.UI_ACTION_STATUS_BUSY,
+                ),
+            )
+            vm.switchApp(1)
+            notices.single().action!!.invoke()
+            assertTrue(
+                "the refusal should say which app to go back to; got: ${notices.last().text}",
+                notices.last().text.contains("diet-tracker"),
+            )
+        } finally {
+            job.cancel()
+        }
+
+        assertEquals("the tap must not follow the user to another app", 1, transport.invokeActions.size)
+    }
+
+    @Test
+    fun `a tap made offline is not queued, never replays, and tells the user`() {
+        // Like the PWA: a tap names the build and the screen it was made on,
+        // and a replay after an outage would run against whatever is there now.
+        val queue = OfflineQueue(tmp.newFolder("files"))
+        val transport = RecordingTransport()
+        vm.attachForTest(transport, queue)
+        seedTappableFace(appId = "diet-tracker", faceId = "today")
+        vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.DISCONNECTED)
+
+        val notices = mutableListOf<TransientNotice>()
+        val job =
+            CoroutineScope(Dispatchers.Unconfined).launch {
+                vm.transientNotice.collect { notices.add(it) }
+            }
+        try {
+            vm.sendAction("add-btn", Action(tool = "add_entry"))
+            assertTrue("a tap must not be queued", queue.peek().isEmpty())
+            assertTrue(
+                "the user should be told the tap did not go; got: ${notices.map { it.text }}",
+                notices.single().text.contains("offline"),
+            )
+        } finally {
+            job.cancel()
+        }
+
+        vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
+        vm.flushOfflineQueueForTest()
+        assertTrue("nothing replays on reconnect", transport.invokeActions.isEmpty())
+    }
+
+    /** Install a transport that records instead of sending, and mark it CONNECTED. */
+    private fun attachRecordingTransport(): RecordingTransport {
+        val transport = RecordingTransport()
+        vm.attachTransportForTest(transport)
+        vm.setConnectionStateForTest(MoumantaiTransport.ConnectionState.CONNECTED)
+        return transport
+    }
+
+    /** Seed one app with one face carrying a single tappable button. */
+    private fun seedTappableFace(
+        appId: String,
+        faceId: String,
+        data: Map<String, Any?> = emptyMap(),
+        generation: Long? = 1L,
+    ) {
+        vm.handleAppListForTest(
+            AppListMsg(apps = listOf(AppInfo(app_id = appId, label = appId, icon = "star", position = 0))),
+        )
+        vm.handleFaceListForTest(
+            FaceListMsg(app_id = appId, faces = listOf(FaceInfo(face_id = faceId, label = faceId, position = 0))),
+        )
+        vm.handleFaceUpdateForTest(
+            FaceUpdateMsg(
+                scope = "app:$appId",
+                app_id = appId,
+                face_id = faceId,
+                components = listOf(ComponentDef(id = "add-btn", button = ButtonComponent())),
+                data_ = data,
+                stamp = generation?.let { Stamp(epoch = 1L, generation = it, revision = 0L) },
+            ),
+        )
+    }
+}
+
+/**
+ * Records every tap instead of putting it on a socket. `MoumantaiTransport` is
+ * the concrete type the ViewModel holds (Wear's equivalent seam is an
+ * interface), so the fake subclasses it rather than implementing one.
+ */
+private class RecordingTransport : MoumantaiTransport() {
+    /** One `sendInvokeAction`, field for field — `actionId` is a COMPONENT id. */
+    data class InvokeActionCall(
+        val actionId: String,
+        val args: Map<String, Any?>?,
+        val sourceFaceId: String,
+        val clientCommandId: String,
+        val appId: String,
+        val appBuild: Long?,
+        val ask: Boolean?,
+    )
+
+    val invokeActions = mutableListOf<InvokeActionCall>()
+
+    override fun sendInvokeAction(
+        actionId: String,
+        args: Map<String, Any?>?,
+        sourceFaceId: String,
+        clientCommandId: String,
+        appId: String,
+        appBuild: Long?,
+        ask: Boolean?,
+    ) {
+        invokeActions += InvokeActionCall(
+            actionId,
+            args,
+            sourceFaceId,
+            clientCommandId,
+            appId,
+            appBuild,
+            ask,
+        )
+    }
+}
+
+private fun AppViewModel.attachTransportForTest(t: MoumantaiTransport) {
+    val field = AppViewModel::class.java.getDeclaredField("transport")
+    field.isAccessible = true
+    field.set(this, t)
 }
 
 // -- Test helpers: expose internal handlers without making them internal ------
@@ -1467,16 +1819,6 @@ private fun AppViewModel.handleNavigateForTest(msg: NavigateMsg) {
     method.invoke(this, msg)
 }
 
-private fun AppViewModel.handleChatWindowForTest(msg: ChatWindowMsg) {
-    val method =
-        AppViewModel::class.java.getDeclaredMethod(
-            "handleChatWindow",
-            ChatWindowMsg::class.java,
-        )
-    method.isAccessible = true
-    method.invoke(this, msg)
-}
-
 private fun AppViewModel.setConnectionStateForTest(state: MoumantaiTransport.ConnectionState) {
     val field = AppViewModel::class.java.getDeclaredField("_connectionState")
     field.isAccessible = true
@@ -1489,34 +1831,6 @@ private fun AppViewModel.lastSubscribedScopeForTest(): String? {
     val field = AppViewModel::class.java.getDeclaredField("lastSubscribedScope")
     field.isAccessible = true
     return field.get(this) as String?
-}
-
-private fun AppViewModel.simulateChatMessage(msg: ChatMessage) {
-    val method =
-        AppViewModel::class.java.getDeclaredMethod(
-            "handleIncomingChatMessage",
-            ChatMessage::class.java,
-        )
-    method.isAccessible = true
-    method.invoke(this, msg)
-}
-
-private fun AppViewModel.handleChatUpdateForTest(msg: ChatUpdateMsg) {
-    val method =
-        AppViewModel::class.java.getDeclaredMethod(
-            "handleChatUpdate",
-            ChatUpdateMsg::class.java,
-        )
-    method.isAccessible = true
-    method.invoke(this, msg)
-}
-
-private fun AppViewModel.pendingUpdateIdsForTest(): Set<String> {
-    val field = AppViewModel::class.java.getDeclaredField("pendingUpdates")
-    field.isAccessible = true
-    @Suppress("UNCHECKED_CAST")
-    val map = field.get(this) as Map<String, *>
-    return map.keys.toSet()
 }
 
 private fun AppViewModel.handleTransportErrorForTest(err: ErrorMessage) {
@@ -1559,7 +1873,7 @@ private fun AppViewModel.setLoadOlderStateForTest(
     val flow =
         field.get(this)
             as kotlinx.coroutines.flow.MutableStateFlow<Map<String, AppViewModel.LoadOlder>>
-    // LoadOlder is a data class with three params: state, inflightConvId, hasMore.
+    // LoadOlder is a data class with three params: state, inflightGeneration, hasMore.
     val loClass =
         AppViewModel::class.java.declaredClasses
             .first { it.simpleName == "LoadOlder" }
@@ -1571,13 +1885,117 @@ private fun AppViewModel.setLoadOlderStateForTest(
     flow.value = flow.value + (scope to lo)
 }
 
-private fun AppViewModel.setConversationIdForTest(
-    appId: String,
-    convId: String,
+/** Put a `fetch_older` in flight for [scope] under [generation]. */
+private fun AppViewModel.setLoadOlderInflightForTest(
+    scope: String,
+    generation: Long,
 ) {
-    val field = AppViewModel::class.java.getDeclaredField("_conversationIdByApp")
+    setStampGenerationForTest(scope, generation)
+    val field = AppViewModel::class.java.getDeclaredField("_loadOlder")
     field.isAccessible = true
     @Suppress("UNCHECKED_CAST")
-    val flow = field.get(this) as kotlinx.coroutines.flow.MutableStateFlow<Map<String, String>>
-    flow.value = flow.value + (appId to convId)
+    val flow =
+        field.get(this)
+            as kotlinx.coroutines.flow.MutableStateFlow<Map<String, AppViewModel.LoadOlder>>
+    val lo =
+        AppViewModel.LoadOlder(
+            state = AppViewModel.LoadOlderState.LOADING,
+            inflightGeneration = generation,
+            hasMore = true,
+        )
+    flow.value = flow.value + (scope to lo)
+}
+
+/** Seed the scope's stamp so generation comparisons have something to read. */
+private fun AppViewModel.setStampGenerationForTest(
+    scope: String,
+    generation: Long,
+) {
+    val field = AppViewModel::class.java.getDeclaredField("stampByScope")
+    field.isAccessible = true
+    @Suppress("UNCHECKED_CAST")
+    val map = field.get(this) as MutableMap<String, Stamp>
+    map[scope] = Stamp(epoch = 1L, generation = generation, revision = 0L)
+}
+
+/** The `before_seq` the next "load older" would send: the oldest seq the log holds. */
+private fun AppViewModel.minSeqForTest(appId: String): Long? {
+    val field = AppViewModel::class.java.getDeclaredField("seqByApp")
+    field.isAccessible = true
+    @Suppress("UNCHECKED_CAST")
+    val map = field.get(this) as Map<String, Map<String, Long>>
+    return map[appId]?.values?.minOrNull()
+}
+
+private fun AppViewModel.handleProjectionDeltaForTest(msg: ProjectionDelta) {
+    val method = AppViewModel::class.java.getDeclaredMethod("handleProjectionDelta", ProjectionDelta::class.java)
+    method.isAccessible = true
+    method.invoke(this, msg)
+}
+
+private fun AppViewModel.handleProjectionSnapshotForTest(msg: ProjectionSnapshot) {
+    val method =
+        AppViewModel::class.java.getDeclaredMethod(
+            "handleProjectionSnapshot",
+            ProjectionSnapshot::class.java,
+        )
+    method.isAccessible = true
+    method.invoke(this, msg)
+}
+
+private class CapturingTransport : MoumantaiTransport() {
+    val sent = mutableListOf<ClientMessage>()
+
+    override fun sendEnvelope(envelope: ClientMessage) {
+        sent += envelope
+    }
+}
+
+private fun AppViewModel.attachForTest(
+    transport: MoumantaiTransport,
+    queue: OfflineQueue?,
+) {
+    AppViewModel::class.java.getDeclaredField("transport").also {
+        it.isAccessible = true
+        it.set(this, transport)
+    }
+    AppViewModel::class.java.getDeclaredField("offlineQueue").also {
+        it.isAccessible = true
+        it.set(this, queue)
+    }
+}
+
+private fun AppViewModel.flushOfflineQueueForTest() {
+    val method = AppViewModel::class.java.getDeclaredMethod("flushOfflineQueue")
+    method.isAccessible = true
+    method.invoke(this)
+}
+
+private fun chatRows(seqs: LongRange) = seqs.map {
+    ChatWindowEntry(id = "m$it", seq = it, role = ChatRole.CHAT_ROLE_USER, text = "m$it", created_at = "t")
+}
+
+private fun chatSnapshot(
+    scope: String,
+    conversationId: String,
+    entries: List<ChatWindowEntry> = emptyList(),
+    generation: Long = 2L,
+    turnStatus: TurnStatus = TurnStatus.TURN_STATUS_UNSPECIFIED,
+    hasMore: Boolean = false,
+) = ProjectionSnapshot(
+    stamp = Stamp(epoch = 7L, generation = generation, revision = 0L),
+    resource = ResourceId(kind = ProjectionResourceKind.PROJECTION_RESOURCE_KIND_CHAT, scope = scope),
+    chat = ChatSnapshot(
+        entries = entries,
+        through_seq = -1L,
+        has_more = hasMore,
+        turn_status = turnStatus,
+        conversation_id = conversationId,
+    ),
+)
+
+private fun AppViewModel.wireTransportCallbacksForTest(t: MoumantaiTransport) {
+    val method = AppViewModel::class.java.getDeclaredMethod("wireTransportCallbacks", MoumantaiTransport::class.java)
+    method.isAccessible = true
+    method.invoke(this, t)
 }

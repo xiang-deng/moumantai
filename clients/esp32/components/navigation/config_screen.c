@@ -132,8 +132,8 @@ static void refresh_state(void) {
             pairing_code(code, sizeof(code));
             /* Sized for two full device-id codes + static text (-Wformat-truncation). */
             char buf[160];
-            snprintf(buf, sizeof(buf),
-                     "Pairing required \xe2\x80\x94 code %s\nrun: task server:cli -- device approve %s", code, code);
+            snprintf(buf, sizeof(buf), "Pairing required \xe2\x80\x94 code %s\nrun: moumantai device approve %s", code,
+                     code);
             lv_label_set_text(s_cs.pairing_label, buf);
             lv_obj_remove_flag(s_cs.pairing_label, LV_OBJ_FLAG_HIDDEN);
         } else {

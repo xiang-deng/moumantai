@@ -1,0 +1,22 @@
+{
+  "apps": [
+    {
+      "appId": "home",
+      "label": "Home",
+      "icon": "home",
+      "position": 0
+    },
+    {
+      "appId": "spend-tracker",
+      "label": "Spend Tracker",
+      "icon": "payments",
+      "position": 1,
+      "themeSeed": "#4CAF50"
+    }
+  ],
+  "stamp": {
+    "epoch": "1743120000000",
+    "generation": "3",
+    "revision": "7"
+  }
+}

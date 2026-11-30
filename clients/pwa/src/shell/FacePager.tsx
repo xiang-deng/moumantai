@@ -86,7 +86,7 @@ export function FacePager({ activeIndex, onActiveChange, children, onRefresh }: 
         for (const entry of entries) {
           if (entry.intersectionRatio > bestRatio) {
             bestRatio = entry.intersectionRatio
-            const idx = Number((entry.target as HTMLElement).dataset.pageIndex)
+            const idx = Number((entry.target as HTMLElement).dataset.faceIndex)
             if (!Number.isNaN(idx)) bestIndex = idx
           }
         }
@@ -120,7 +120,9 @@ export function FacePager({ activeIndex, onActiveChange, children, onRefresh }: 
         style={{ transform: offset > 0 && !refreshing ? `translateY(${offset / 2}px)` : undefined }}
       >
         {pages.map((page, i) => (
-          <div key={i} data-page-index={i}>
+          // `data-face-index`, distinct from AppShell's `data-app-index` — see
+          // the comment there.
+          <div key={i} data-face-index={i}>
             {page}
           </div>
         ))}

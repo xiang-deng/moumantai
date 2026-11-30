@@ -1,55 +1,15 @@
 /*
  * test_display_state.c — host-side unit test for derive_display_state().
  *
- * Build & run without ESP-IDF:
- *   cc -I ../include -I ../../transport/include \
- *      test_display_state.c -o test_display_state && ./test_display_state
- *
- * Compiles in isolation (no FreeRTOS / esp_event / esp_timer deps).
+ * Includes the shipping header (the derivation is `static inline` there
+ * precisely so this can), not a transcription of it. Run via
+ * `task esp32:test-host`.
  */
 
-#include <assert.h>
+#include "display_state.h"
+
 #include <stdio.h>
 #include <stdint.h>
-
-/* Self-contained declarations (copied from display_state.h / transport_limits.h
- * to avoid ESP-IDF header dependency). Keep in sync with the real headers. */
-
-typedef enum {
-    CONN_DISCONNECTED = 0,
-    CONN_CONNECTING,
-    CONN_CONNECTED,
-    CONN_HELLO_SENT,
-    CONN_SESSION_ACTIVE,
-} connection_state_t;
-
-typedef enum {
-    DISPLAY_CONNECTED = 0,
-    DISPLAY_RECONNECTING,
-    DISPLAY_OFFLINE,
-} display_state_t;
-
-#define MOUMANTAI_RECONNECT_INDICATOR_DELAY_MS 2000
-#define MOUMANTAI_OFFLINE_THRESHOLD_MS 15000
-
-/* Can't link display_state.c (pulls in esp_timer) — copy the pure function
- * body here. Keep byte-identical with production; diff on every PR. */
-display_state_t derive_display_state(connection_state_t cur, uint64_t now_us, uint64_t last_non_connected_us) {
-    if (cur == CONN_SESSION_ACTIVE) {
-        return DISPLAY_CONNECTED;
-    }
-    if (last_non_connected_us == 0 || now_us < last_non_connected_us) {
-        return DISPLAY_CONNECTED;
-    }
-    uint64_t elapsed_ms = (now_us - last_non_connected_us) / 1000ULL;
-    if (elapsed_ms < (uint64_t)MOUMANTAI_RECONNECT_INDICATOR_DELAY_MS) {
-        return DISPLAY_CONNECTED;
-    }
-    if (elapsed_ms < (uint64_t)MOUMANTAI_OFFLINE_THRESHOLD_MS) {
-        return DISPLAY_RECONNECTING;
-    }
-    return DISPLAY_OFFLINE;
-}
 
 /* Tests — virtual clock (microseconds), no real sleep. */
 

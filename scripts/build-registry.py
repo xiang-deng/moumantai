@@ -11,8 +11,9 @@ Usage:
 from __future__ import annotations
 
 import sys
-import yaml
 from pathlib import Path
+
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 CLIENTS_DIR = ROOT / "clients"
@@ -28,7 +29,12 @@ INTRO = (
     "Each `clients/<id>/Taskfile.yml` is the SSOT for that client's metadata + tasks. "
     "This table is generated from those manifests; do not edit by hand.\n\n"
     "- `task --list-all` (from repo root) — every task across every workspace.\n"
-    "- Conventions (taxonomy, adding a new client, multi-variant guidance) live in [`CLAUDE.md`](../CLAUDE.md).\n"
+    "- Adding a client: create `clients/<id>/Taskfile.yml` with a `vars:` block "
+    "(`WORKSPACE_ID`, `WORKSPACE_TYPE: client`, `WORKSPACE_NAME`, `FORM_FACTOR`, `PLATFORM`, "
+    "`STACK`), include it from the root `Taskfile.yml` under its `WORKSPACE_ID`, then run "
+    "`task registry`.\n"
+    "- That `vars:` block is the SSOT for workspace metadata — see "
+    "[`CLAUDE.md`](../CLAUDE.md) § Workspace layout.\n"
 )
 
 

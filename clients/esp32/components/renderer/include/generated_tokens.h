@@ -1,15 +1,8 @@
 // AUTO-GENERATED from shared/tokens/ — do not hand-edit
-// ESP32 reads the expanded profile (320×480 ILI9488 CrowPanel).
-//
-// Sizing values are integers (dp at native pixel density). Shape `full`
-// resolves to LV_RADIUS_CIRCLE — use that constant instead of 9999.
-// Opacities are scaled 0..255 to match LVGL's lv_opa_t.
-//
-// Elevation is a static array of LVGL shadow tuples; resolve via the
-// apply_elevation() helper in style_helpers.c.
-//
-// Motion easing is a semantic name mapped to the closest LVGL preset:
-//   easingStandard → LV_ANIM_PATH_EASE_IN_OUT.
+// ESP32 — expanded profile (320×480 ILI9488 CrowPanel).
+// Shape `full` → LV_RADIUS_CIRCLE. Opacities are 0..255 (LVGL lv_opa_t).
+// Elevation: LVGL shadow tuples via apply_elevation() in style_helpers.c.
+// Motion easing: easingStandard → LV_ANIM_PATH_EASE_IN_OUT.
 #pragma once
 
 #include <stdint.h>

@@ -87,6 +87,13 @@ public class FaceUpdateMsg(
     schemaIndex = 5,
   )
   public val variant: AppVariant? = null,
+  @field:WireField(
+    tag = 100,
+    adapter = "com.moumantai.protocol.v1.Stamp#ADAPTER",
+    label = WireField.Label.OMIT_IDENTITY,
+    schemaIndex = 6,
+  )
+  public val stamp: Stamp? = null,
   unknownFields: ByteString = ByteString.EMPTY,
 ) : AndroidMessage<FaceUpdateMsg, Nothing>(ADAPTER, unknownFields) {
   /**
@@ -130,6 +137,7 @@ public class FaceUpdateMsg(
     if (components != other.components) return false
     if (data_ != other.data_) return false
     if (variant != other.variant) return false
+    if (stamp != other.stamp) return false
     return true
   }
 
@@ -143,6 +151,7 @@ public class FaceUpdateMsg(
       result = result * 37 + components.hashCode()
       result = result * 37 + (data_?.hashCode() ?: 0)
       result = result * 37 + (variant?.hashCode() ?: 0)
+      result = result * 37 + (stamp?.hashCode() ?: 0)
       super.hashCode = result
     }
     return result
@@ -156,6 +165,7 @@ public class FaceUpdateMsg(
     if (components.isNotEmpty()) result += """components=$components"""
     if (data_ != null) result += """data_=$data_"""
     if (variant != null) result += """variant=$variant"""
+    if (stamp != null) result += """stamp=$stamp"""
     return result.joinToString(prefix = "FaceUpdateMsg{", separator = ", ", postfix = "}")
   }
 
@@ -166,8 +176,9 @@ public class FaceUpdateMsg(
     components: List<ComponentDef> = this.components,
     data_: Map<String, *>? = this.data_,
     variant: AppVariant? = this.variant,
+    stamp: Stamp? = this.stamp,
     unknownFields: ByteString = this.unknownFields,
-  ): FaceUpdateMsg = FaceUpdateMsg(scope, app_id, face_id, components, data_, variant,
+  ): FaceUpdateMsg = FaceUpdateMsg(scope, app_id, face_id, components, data_, variant, stamp,
       unknownFields)
 
   public companion object {
@@ -196,6 +207,9 @@ public class FaceUpdateMsg(
           size += ProtoAdapter.STRUCT_MAP.encodedSizeWithTag(5, value.data_)
         }
         size += AppVariant.ADAPTER.encodedSizeWithTag(6, value.variant)
+        if (value.stamp != null) {
+          size += Stamp.ADAPTER.encodedSizeWithTag(100, value.stamp)
+        }
         return size
       }
 
@@ -214,11 +228,17 @@ public class FaceUpdateMsg(
           ProtoAdapter.STRUCT_MAP.encodeWithTag(writer, 5, value.data_)
         }
         AppVariant.ADAPTER.encodeWithTag(writer, 6, value.variant)
+        if (value.stamp != null) {
+          Stamp.ADAPTER.encodeWithTag(writer, 100, value.stamp)
+        }
         writer.writeBytes(value.unknownFields)
       }
 
       override fun encode(writer: ReverseProtoWriter, `value`: FaceUpdateMsg) {
         writer.writeBytes(value.unknownFields)
+        if (value.stamp != null) {
+          Stamp.ADAPTER.encodeWithTag(writer, 100, value.stamp)
+        }
         AppVariant.ADAPTER.encodeWithTag(writer, 6, value.variant)
         if (value.data_ != null) {
           ProtoAdapter.STRUCT_MAP.encodeWithTag(writer, 5, value.data_)
@@ -242,6 +262,7 @@ public class FaceUpdateMsg(
         val components = mutableListOf<ComponentDef>()
         var data_: Map<String, *>? = null
         var variant: AppVariant? = null
+        var stamp: Stamp? = null
         val unknownFields = reader.forEachTag { tag ->
           when (tag) {
             1 -> scope = ProtoAdapter.STRING.decode(reader)
@@ -254,6 +275,7 @@ public class FaceUpdateMsg(
             } catch (e: ProtoAdapter.EnumConstantNotFoundException) {
               reader.addUnknownField(tag, FieldEncoding.VARINT, e.value.toLong())
             }
+            100 -> stamp = Stamp.ADAPTER.decode(reader)
             else -> reader.readUnknownField(tag)
           }
         }
@@ -264,6 +286,7 @@ public class FaceUpdateMsg(
           components = components,
           data_ = data_,
           variant = variant,
+          stamp = stamp,
           unknownFields = unknownFields
         )
       }
@@ -271,6 +294,7 @@ public class FaceUpdateMsg(
       override fun redact(`value`: FaceUpdateMsg): FaceUpdateMsg = value.copy(
         components = value.components.redactElements(ComponentDef.ADAPTER),
         data_ = value.data_?.let(ProtoAdapter.STRUCT_MAP::redact),
+        stamp = value.stamp?.let(Stamp.ADAPTER::redact),
         unknownFields = ByteString.EMPTY
       )
     }

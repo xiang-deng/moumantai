@@ -4,9 +4,6 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
-#include "esp_log.h"
-
-static const char *TAG = "data_model";
 
 /* --------------------------------------------------------------------------
  * Read-only data-model surface used by the renderer.

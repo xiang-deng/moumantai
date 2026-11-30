@@ -28,7 +28,11 @@ def main() -> int:
         "--against",
         "../../../.git#branch=master,subdir=shared/protocol/proto",
     ]
-    proc = subprocess.run(cmd, cwd=str(PROTO_DIR), capture_output=True, text=True)
+    # `check=False`: a non-zero exit IS the answer here — the output decides
+    # whether it means "breaking change" or "no baseline on master yet".
+    proc = subprocess.run(
+        cmd, cwd=str(PROTO_DIR), capture_output=True, text=True, check=False
+    )
     out = (proc.stdout or "") + (proc.stderr or "")
     print(out, end="")
     if proc.returncode == 0:

@@ -88,6 +88,27 @@ describe('applyPalette', () => {
     )
   })
 
+  it('the light and dark schemes differ for the same seed', () => {
+    // Both schemes were only asserted to be well-formed hex, which a function
+    // that ignored `isDark` entirely would also satisfy — and the whole point
+    // of the palette is that the theme toggle changes something.
+    const dark = document.createElement('div')
+    const light = document.createElement('div')
+    applyPalette('#5B6CFF', true, dark)
+    applyPalette('#5B6CFF', false, light)
+
+    const differing = REQUIRED_ROLES.filter(
+      (role) =>
+        dark.style.getPropertyValue(`--md-sys-color-${role}`) !==
+        light.style.getPropertyValue(`--md-sys-color-${role}`),
+    )
+    // Surface and on-surface must flip; `shadow` and `scrim` are black in both.
+    expect(differing.length, 'no role changed between light and dark').toBeGreaterThan(20)
+    expect(differing).toContain('surface')
+    expect(differing).toContain('on-surface')
+    expect(differing).toContain('background')
+  })
+
   it('same seed + theme = idempotent', () => {
     applyPalette('#5B6CFF', true, target)
     const before = target.style.getPropertyValue('--md-sys-color-primary')

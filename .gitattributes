@@ -2,7 +2,6 @@
 # core.autocrlf from rewriting them on checkout (which produces phantom diffs
 # and breaks cross-language byte-identical fixture round-trips).
 shared/protocol/src/generated/** text eol=lf
-server/src/server/protocol/components/generated/** text eol=lf
 clients/android/app/src/main/java/com/moumantai/protocol/v1/** text eol=lf
 clients/wear-os/app/src/main/java/com/moumantai/protocol/v1/** text eol=lf
 clients/esp32/components/transport/generated/** text eol=lf
@@ -10,6 +9,7 @@ clients/esp32/components/transport/generated/** text eol=lf
 # Generated design-system + token codegen — same LF lock (codegen emits LF;
 # without this, Windows core.autocrlf produces phantom diffs in `task format:check`).
 shared/protocol/design-system/generated/** text eol=lf
+packages/app-sdk/src/ui/generated/** text eol=lf
 clients/pwa/src/generated/** text eol=lf
 clients/android/app/src/main/java/com/moumantai/client/generated/** text eol=lf
 clients/wear-os/app/src/main/java/com/moumantai/wear/generated/** text eol=lf

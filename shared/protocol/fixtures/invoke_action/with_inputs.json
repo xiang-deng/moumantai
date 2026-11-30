@@ -1,0 +1,12 @@
+{
+  "appGeneration": "7",
+  "faceId": "today",
+  "actionId": "add-entry-btn",
+  "clientCommandId": "c8f1c4d0-6a4a-4d9e-b1a4-2e4b7c9d0001",
+  "inputs": {
+    "title": "Trader Joe's",
+    "amount": 48.1,
+    "tags": ["groceries", "weekly"],
+    "recurring": false
+  }
+}

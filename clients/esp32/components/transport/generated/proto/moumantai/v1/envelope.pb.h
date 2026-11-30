@@ -10,6 +10,7 @@
 #include "moumantai/v1/chat.pb.h"
 #include "moumantai/v1/drafts.pb.h"
 #include "moumantai/v1/lifecycle.pb.h"
+#include "moumantai/v1/projection.pb.h"
 
 #if PB_PROTO_HEADER_VERSION != 40
 #error Regenerate this file with the current version of nanopb generator.
@@ -32,6 +33,8 @@ typedef struct _moumantai_v1_ClientMessage {
         moumantai_v1_DraftPromoteRequest draft_promote;
         moumantai_v1_DraftDiscardRequest draft_discard;
         moumantai_v1_DraftTurnCancelRequest draft_turn_cancel;
+        moumantai_v1_ProjectionSnapshotRequest projection_snapshot_request;
+        moumantai_v1_InvokeActionMsg invoke_action;
     } payload;
 } moumantai_v1_ClientMessage;
 
@@ -55,6 +58,9 @@ typedef struct _moumantai_v1_ServerMessage {
         moumantai_v1_DraftStateChanged draft_state_changed;
         moumantai_v1_DraftActionResult draft_action_result;
         moumantai_v1_ChatTodosUpdate chat_todos_update;
+        moumantai_v1_ProjectionSnapshot projection_snapshot;
+        moumantai_v1_ProjectionDelta projection_delta;
+        moumantai_v1_UiActionResult ui_action_result;
     } payload;
 } moumantai_v1_ServerMessage;
 
@@ -82,6 +88,8 @@ extern "C" {
 #define moumantai_v1_ClientMessage_draft_promote_tag 10
 #define moumantai_v1_ClientMessage_draft_discard_tag 11
 #define moumantai_v1_ClientMessage_draft_turn_cancel_tag 12
+#define moumantai_v1_ClientMessage_projection_snapshot_request_tag 13
+#define moumantai_v1_ClientMessage_invoke_action_tag 14
 #define moumantai_v1_ServerMessage_hello_ok_tag  1
 #define moumantai_v1_ServerMessage_chat_tag      2
 #define moumantai_v1_ServerMessage_chat_window_tag 3
@@ -98,6 +106,9 @@ extern "C" {
 #define moumantai_v1_ServerMessage_draft_state_changed_tag 14
 #define moumantai_v1_ServerMessage_draft_action_result_tag 15
 #define moumantai_v1_ServerMessage_chat_todos_update_tag 16
+#define moumantai_v1_ServerMessage_projection_snapshot_tag 17
+#define moumantai_v1_ServerMessage_projection_delta_tag 18
+#define moumantai_v1_ServerMessage_ui_action_result_tag 19
 
 /* Struct field encoding specification for nanopb */
 #define moumantai_v1_ClientMessage_FIELDLIST(X, a) \
@@ -112,7 +123,9 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (payload,preview_opt_in,payload.preview_opt_i
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload,draft_reload,payload.draft_reload),   9) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload,draft_promote,payload.draft_promote),  10) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload,draft_discard,payload.draft_discard),  11) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (payload,draft_turn_cancel,payload.draft_turn_cancel),  12)
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,draft_turn_cancel,payload.draft_turn_cancel),  12) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,projection_snapshot_request,payload.projection_snapshot_request),  13) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,invoke_action,payload.invoke_action),  14)
 #define moumantai_v1_ClientMessage_CALLBACK NULL
 #define moumantai_v1_ClientMessage_DEFAULT NULL
 #define moumantai_v1_ClientMessage_payload_hello_MSGTYPE moumantai_v1_ClientHello
@@ -127,6 +140,8 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (payload,draft_turn_cancel,payload.draft_turn
 #define moumantai_v1_ClientMessage_payload_draft_promote_MSGTYPE moumantai_v1_DraftPromoteRequest
 #define moumantai_v1_ClientMessage_payload_draft_discard_MSGTYPE moumantai_v1_DraftDiscardRequest
 #define moumantai_v1_ClientMessage_payload_draft_turn_cancel_MSGTYPE moumantai_v1_DraftTurnCancelRequest
+#define moumantai_v1_ClientMessage_payload_projection_snapshot_request_MSGTYPE moumantai_v1_ProjectionSnapshotRequest
+#define moumantai_v1_ClientMessage_payload_invoke_action_MSGTYPE moumantai_v1_InvokeActionMsg
 
 #define moumantai_v1_ServerMessage_FIELDLIST(X, a) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload,hello_ok,payload.hello_ok),   1) \
@@ -144,7 +159,10 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (payload,ui_action_escalated,payload.ui_actio
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload,chat_history,payload.chat_history),  13) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload,draft_state_changed,payload.draft_state_changed),  14) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (payload,draft_action_result,payload.draft_action_result),  15) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (payload,chat_todos_update,payload.chat_todos_update),  16)
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,chat_todos_update,payload.chat_todos_update),  16) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,projection_snapshot,payload.projection_snapshot),  17) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,projection_delta,payload.projection_delta),  18) \
+X(a, STATIC,   ONEOF,    MESSAGE,  (payload,ui_action_result,payload.ui_action_result),  19)
 #define moumantai_v1_ServerMessage_CALLBACK NULL
 #define moumantai_v1_ServerMessage_DEFAULT NULL
 #define moumantai_v1_ServerMessage_payload_hello_ok_MSGTYPE moumantai_v1_ServerHello
@@ -163,6 +181,9 @@ X(a, STATIC,   ONEOF,    MESSAGE,  (payload,chat_todos_update,payload.chat_todos
 #define moumantai_v1_ServerMessage_payload_draft_state_changed_MSGTYPE moumantai_v1_DraftStateChanged
 #define moumantai_v1_ServerMessage_payload_draft_action_result_MSGTYPE moumantai_v1_DraftActionResult
 #define moumantai_v1_ServerMessage_payload_chat_todos_update_MSGTYPE moumantai_v1_ChatTodosUpdate
+#define moumantai_v1_ServerMessage_payload_projection_snapshot_MSGTYPE moumantai_v1_ProjectionSnapshot
+#define moumantai_v1_ServerMessage_payload_projection_delta_MSGTYPE moumantai_v1_ProjectionDelta
+#define moumantai_v1_ServerMessage_payload_ui_action_result_MSGTYPE moumantai_v1_UiActionResult
 
 extern const pb_msgdesc_t moumantai_v1_ClientMessage_msg;
 extern const pb_msgdesc_t moumantai_v1_ServerMessage_msg;
@@ -172,17 +193,17 @@ extern const pb_msgdesc_t moumantai_v1_ServerMessage_msg;
 #define moumantai_v1_ServerMessage_fields &moumantai_v1_ServerMessage_msg
 
 /* Maximum encoded size of messages (where known) */
-#if defined(moumantai_v1_ChatInput_size) && defined(moumantai_v1_InvokeToolMsg_size) && defined(moumantai_v1_PreviewOptInRequest_size) && defined(moumantai_v1_DraftReloadRequest_size) && defined(moumantai_v1_DraftPromoteRequest_size) && defined(moumantai_v1_DraftDiscardRequest_size) && defined(moumantai_v1_DraftTurnCancelRequest_size)
-union moumantai_v1_ClientMessage_payload_size_union {char f2[(6 + moumantai_v1_ChatInput_size)]; char f6[(6 + moumantai_v1_InvokeToolMsg_size)]; char f8[(6 + moumantai_v1_PreviewOptInRequest_size)]; char f9[(6 + moumantai_v1_DraftReloadRequest_size)]; char f10[(6 + moumantai_v1_DraftPromoteRequest_size)]; char f11[(6 + moumantai_v1_DraftDiscardRequest_size)]; char f12[(6 + moumantai_v1_DraftTurnCancelRequest_size)]; char f0[517];};
+#if defined(moumantai_v1_ChatInput_size) && defined(moumantai_v1_ViewingMsg_size) && defined(moumantai_v1_InvokeToolMsg_size) && defined(moumantai_v1_PreviewOptInRequest_size) && defined(moumantai_v1_DraftReloadRequest_size) && defined(moumantai_v1_DraftPromoteRequest_size) && defined(moumantai_v1_DraftDiscardRequest_size) && defined(moumantai_v1_DraftTurnCancelRequest_size) && defined(moumantai_v1_InvokeActionMsg_size)
+union moumantai_v1_ClientMessage_payload_size_union {char f2[(6 + moumantai_v1_ChatInput_size)]; char f4[(6 + moumantai_v1_ViewingMsg_size)]; char f6[(6 + moumantai_v1_InvokeToolMsg_size)]; char f8[(6 + moumantai_v1_PreviewOptInRequest_size)]; char f9[(6 + moumantai_v1_DraftReloadRequest_size)]; char f10[(6 + moumantai_v1_DraftPromoteRequest_size)]; char f11[(6 + moumantai_v1_DraftDiscardRequest_size)]; char f12[(6 + moumantai_v1_DraftTurnCancelRequest_size)]; char f14[(6 + moumantai_v1_InvokeActionMsg_size)]; char f0[517];};
 #endif
-#if defined(moumantai_v1_ChatMessage_size) && defined(moumantai_v1_ChatWindowMsg_size) && defined(moumantai_v1_AppListMsg_size) && defined(moumantai_v1_FaceUpdateMsg_size) && defined(moumantai_v1_ChatHistoryMsg_size) && defined(moumantai_v1_DraftStateChanged_size) && defined(moumantai_v1_DraftActionResult_size) && defined(moumantai_v1_ChatTodosUpdate_size)
-union moumantai_v1_ServerMessage_payload_size_union {char f2[(6 + moumantai_v1_ChatMessage_size)]; char f3[(6 + moumantai_v1_ChatWindowMsg_size)]; char f7[(6 + moumantai_v1_AppListMsg_size)]; char f9[(6 + moumantai_v1_FaceUpdateMsg_size)]; char f13[(6 + moumantai_v1_ChatHistoryMsg_size)]; char f14[(6 + moumantai_v1_DraftStateChanged_size)]; char f15[(6 + moumantai_v1_DraftActionResult_size)]; char f16[(7 + moumantai_v1_ChatTodosUpdate_size)]; char f0[2372];};
+#if defined(moumantai_v1_ChatMessage_size) && defined(moumantai_v1_ChatWindowMsg_size) && defined(moumantai_v1_AppListMsg_size) && defined(moumantai_v1_FaceUpdateMsg_size) && defined(moumantai_v1_ChatHistoryMsg_size) && defined(moumantai_v1_DraftStateChanged_size) && defined(moumantai_v1_DraftActionResult_size) && defined(moumantai_v1_ChatTodosUpdate_size) && defined(moumantai_v1_ProjectionSnapshot_size) && defined(moumantai_v1_ProjectionDelta_size)
+union moumantai_v1_ServerMessage_payload_size_union {char f2[(6 + moumantai_v1_ChatMessage_size)]; char f3[(6 + moumantai_v1_ChatWindowMsg_size)]; char f7[(6 + moumantai_v1_AppListMsg_size)]; char f9[(6 + moumantai_v1_FaceUpdateMsg_size)]; char f13[(6 + moumantai_v1_ChatHistoryMsg_size)]; char f14[(6 + moumantai_v1_DraftStateChanged_size)]; char f15[(6 + moumantai_v1_DraftActionResult_size)]; char f16[(7 + moumantai_v1_ChatTodosUpdate_size)]; char f17[(7 + moumantai_v1_ProjectionSnapshot_size)]; char f18[(7 + moumantai_v1_ProjectionDelta_size)]; char f0[2372];};
 #endif
-#if defined(moumantai_v1_ChatInput_size) && defined(moumantai_v1_InvokeToolMsg_size) && defined(moumantai_v1_PreviewOptInRequest_size) && defined(moumantai_v1_DraftReloadRequest_size) && defined(moumantai_v1_DraftPromoteRequest_size) && defined(moumantai_v1_DraftDiscardRequest_size) && defined(moumantai_v1_DraftTurnCancelRequest_size)
+#if defined(moumantai_v1_ChatInput_size) && defined(moumantai_v1_ViewingMsg_size) && defined(moumantai_v1_InvokeToolMsg_size) && defined(moumantai_v1_PreviewOptInRequest_size) && defined(moumantai_v1_DraftReloadRequest_size) && defined(moumantai_v1_DraftPromoteRequest_size) && defined(moumantai_v1_DraftDiscardRequest_size) && defined(moumantai_v1_DraftTurnCancelRequest_size) && defined(moumantai_v1_InvokeActionMsg_size)
 #define MOUMANTAI_V1_MOUMANTAI_V1_ENVELOPE_PB_H_MAX_SIZE moumantai_v1_ClientMessage_size
 #define moumantai_v1_ClientMessage_size          (0 + sizeof(union moumantai_v1_ClientMessage_payload_size_union))
 #endif
-#if defined(moumantai_v1_ChatMessage_size) && defined(moumantai_v1_ChatWindowMsg_size) && defined(moumantai_v1_AppListMsg_size) && defined(moumantai_v1_FaceUpdateMsg_size) && defined(moumantai_v1_ChatHistoryMsg_size) && defined(moumantai_v1_DraftStateChanged_size) && defined(moumantai_v1_DraftActionResult_size) && defined(moumantai_v1_ChatTodosUpdate_size)
+#if defined(moumantai_v1_ChatMessage_size) && defined(moumantai_v1_ChatWindowMsg_size) && defined(moumantai_v1_AppListMsg_size) && defined(moumantai_v1_FaceUpdateMsg_size) && defined(moumantai_v1_ChatHistoryMsg_size) && defined(moumantai_v1_DraftStateChanged_size) && defined(moumantai_v1_DraftActionResult_size) && defined(moumantai_v1_ChatTodosUpdate_size) && defined(moumantai_v1_ProjectionSnapshot_size) && defined(moumantai_v1_ProjectionDelta_size)
 #define moumantai_v1_ServerMessage_size          (0 + sizeof(union moumantai_v1_ServerMessage_payload_size_union))
 #endif
 

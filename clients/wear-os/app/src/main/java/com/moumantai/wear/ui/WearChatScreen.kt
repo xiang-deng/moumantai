@@ -75,10 +75,19 @@ fun WearChatScreen(
     scope: String,
     onRetry: (String) -> Unit = {},
     resetNoticeVisible: Boolean = false,
+    isThinking: Boolean = false,
     loadOlderState: com.moumantai.wear.state.AppViewModel.LoadOlder? = null,
     onLoadOlder: (() -> Unit)? = null,
 ) {
-    val state: VoiceStateValue = voiceState.state ?: VoiceStateValue.VOICE_STATE_VALUE_IDLE
+    // A typed turn in flight shows as "thinking" through the scope's turn
+    // state, not the voice state (only the voice relay drives that one) —
+    // the same split the phone's chat screen makes.
+    val voice: VoiceStateValue = voiceState.state ?: VoiceStateValue.VOICE_STATE_VALUE_IDLE
+    val state = if (isThinking && voice == VoiceStateValue.VOICE_STATE_VALUE_IDLE) {
+        VoiceStateValue.VOICE_STATE_VALUE_THINKING
+    } else {
+        voice
+    }
 
     val remoteInputLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),

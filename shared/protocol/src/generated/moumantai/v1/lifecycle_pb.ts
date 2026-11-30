@@ -154,17 +154,19 @@ export type ErrorMessage = Message<"moumantai.v1.ErrorMessage"> & {
   message: string;
 
   /**
-   * If set, client should retry after this many milliseconds (used with
-   * `rate_limited`, `session_busy`).
+   * If set, client should retry after this many milliseconds. Sent with
+   * `RATE_LIMITED`.
    *
    * @generated from field: optional int32 retry_after_ms = 3;
    */
   retryAfterMs?: number | undefined;
 
   /**
-   * The `client_msg_id` of the offending input, if applicable. Populated on
-   * `stale_conversation` so the client can correlate the error back to a
-   * specific offline-queue item.
+   * The `client_msg_id` of the chat input this error refuses. Set on every
+   * refusal of one specific `ChatInput` (a stale conversation, empty text, a
+   * rate limit, an unusable image, …) so the client ends THAT optimistic
+   * bubble rather than guessing which pending send died. Unset on an error
+   * about anything else.
    *
    * @generated from field: optional string client_msg_id = 4;
    */
@@ -181,7 +183,8 @@ export const ErrorMessageSchema: GenMessage<ErrorMessage> = /*@__PURE__*/
 /**
  * Client requests a non-destructive reset of a scope's conversation.
  * Server aborts any in-flight turn, archives the current conversation, and
- * starts a fresh one. Response: `ChatWindowMsg` with empty entries.
+ * starts a fresh one. There is no direct reply: the scope's viewers receive
+ * its new window as a chat `ProjectionSnapshot` at a new stamp generation.
  *
  * @generated from message moumantai.v1.ResetConversationMsg
  */
@@ -211,11 +214,11 @@ export const ResetConversationMsgSchema: GenMessage<ResetConversationMsg> = /*@_
   messageDesc(file_moumantai_v1_lifecycle, 4);
 
 /**
- * Server → client notice broadcast to every socket viewing the scope before
- * its conversation is reset. Clients suppress when
- * `requester_session_id == transport.current_session_id` (only other devices
- * need to surface a banner). Emitted before the empty `chatWindow` so the UI
- * can overlay a banner on the about-to-vanish history.
+ * Server → client notice that another device reset the conversation of the
+ * scope this one is viewing. Sent after the reset, to every OTHER connection
+ * whose view scope is that scope — never to the requester. The new window
+ * itself arrives as that scope's chat `ProjectionSnapshot`, which may land
+ * before or after this notice.
  *
  * @generated from message moumantai.v1.ResetNoticeMsg
  */
@@ -228,7 +231,8 @@ export type ResetNoticeMsg = Message<"moumantai.v1.ResetNoticeMsg"> & {
   scope: string;
 
   /**
-   * UUID of the NEW conversation that will follow in `chatWindow`.
+   * Id of the NEW conversation (the value `ChatSnapshot.conversation_id`
+   * now carries).
    *
    * @generated from field: string conversation_id = 2;
    */

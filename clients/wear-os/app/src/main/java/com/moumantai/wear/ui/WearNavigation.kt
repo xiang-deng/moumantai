@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +29,7 @@ import androidx.wear.compose.foundation.pager.HorizontalPager
 import androidx.wear.compose.foundation.pager.VerticalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
 import androidx.wear.compose.material3.AppScaffold
+import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.HorizontalPageIndicator
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
@@ -40,6 +42,7 @@ import com.moumantai.wear.renderer.RenderNode
 import com.moumantai.wear.state.AppState
 import com.moumantai.wear.state.AppViewModel
 import com.moumantai.wear.state.DisplayState
+import com.moumantai.wear.state.TransientNotice
 import com.moumantai.wear.theme.WearColorStatusError
 import com.moumantai.wear.theme.WearColorStatusWarning
 import com.moumantai.wear.transport.Transport
@@ -71,7 +74,7 @@ fun WearAppPager(
     activeAppIndex: Int,
     onAppChanged: (Int) -> Unit,
     onFaceChanged: (String, Int) -> Unit,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
     /**
      * Per-face form-state writer. Inputs without `action` invoke this on
      * change; the caller routes to the active face's `form` map. Defaults
@@ -90,7 +93,8 @@ fun WearAppPager(
     onServerUrlChanged: (String) -> Unit = {},
     displayState: DisplayState = DisplayState.Connected,
     resetNoticeScopes: Set<String> = emptySet(),
-    transientNotice: String? = null,
+    thinkingScopes: Set<String> = emptySet(),
+    transientNotice: TransientNotice? = null,
     onNoticeShown: () -> Unit = {},
     openChatFlow: Flow<String> = emptyFlow(),
     loadOlderByScope: Map<String, AppViewModel.LoadOlder> = emptyMap(),
@@ -152,6 +156,7 @@ fun WearAppPager(
                                 scope = "home",
                                 onRetry = { cmid -> onRetryChatMessage("home", cmid) },
                                 resetNoticeVisible = "home" in resetNoticeScopes,
+                                isThinking = "home" in thinkingScopes,
                                 loadOlderState = loadOlderByScope["home"],
                                 onLoadOlder = { onLoadOlder("home") },
                             )
@@ -171,6 +176,7 @@ fun WearAppPager(
                                 onRetryChatMessage = onRetryChatMessage,
                                 onVoiceToggle = onVoiceToggle,
                                 resetNoticeScopes = resetNoticeScopes,
+                                thinkingScopes = thinkingScopes,
                                 openChatFlow = openChatFlow,
                                 loadOlderByScope = loadOlderByScope,
                                 onLoadOlder = onLoadOlder,
@@ -216,29 +222,61 @@ fun WearAppPager(
     }
 }
 
+/**
+ * Transient notice card.
+ *
+ * Tapping the card dismisses. A notice that carries an action gets its own
+ * button, distinct from dismiss — a `missing_inputs` or `busy` answer is
+ * recoverable, and conflating "recover" with "dismiss" would fire the tap
+ * again every time the user cleared the banner. An actionable notice also
+ * stays until it is answered rather than auto-dismissing.
+ */
 @Composable
 private fun TransientNoticeBanner(
-    notice: String?,
+    notice: TransientNotice?,
     onShown: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (notice == null) return
+    val action = notice.action
+    val actionLabel = notice.actionLabel
     LaunchedEffect(notice) {
-        kotlinx.coroutines.delay(4_000)
-        onShown()
+        if (actionLabel == null || action == null) {
+            kotlinx.coroutines.delay(NOTICE_VISIBLE_MS)
+            onShown()
+        }
     }
     androidx.wear.compose.material3.Card(
         onClick = onShown,
         modifier = modifier,
     ) {
-        Text(
-            text = notice,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onError,
-            modifier = Modifier.padding(8.dp),
-        )
+        Column {
+            Text(
+                text = notice.text,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onError,
+                modifier = Modifier.padding(8.dp),
+            )
+            if (actionLabel != null && action != null) {
+                CompactButton(
+                    onClick = {
+                        // Dismiss FIRST: the action can refuse and post its own
+                        // notice (a re-send after the user swiped away), and
+                        // clearing afterwards would wipe that explanation.
+                        onShown()
+                        action()
+                    },
+                    modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
+                ) {
+                    Text(text = actionLabel, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
     }
 }
+
+/** How long a notice with nothing to act on stays on screen. */
+private const val NOTICE_VISIBLE_MS = 4_000L
 
 /**
  * Small connection-status dot rendered on top of the face content.
@@ -291,7 +329,7 @@ private fun ConnectionIndicatorDot(
 @Composable
 private fun WearFacePager(
     app: AppState,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
     setFormValue: (key: String, value: Any?) -> Unit,
     onFaceChanged: (String, Int) -> Unit,
     chatMessages: List<ChatMessage>,
@@ -300,6 +338,7 @@ private fun WearFacePager(
     onRetryChatMessage: (String, String) -> Unit = { _, _ -> },
     onVoiceToggle: () -> Unit,
     resetNoticeScopes: Set<String> = emptySet(),
+    thinkingScopes: Set<String> = emptySet(),
     openChatFlow: Flow<String> = emptyFlow(),
     loadOlderByScope: Map<String, AppViewModel.LoadOlder> = emptyMap(),
     onLoadOlder: (String) -> Unit = {},
@@ -337,6 +376,7 @@ private fun WearFacePager(
                 scope = appScope,
                 onRetry = { cmid -> onRetryChatMessage(appScope, cmid) },
                 resetNoticeVisible = appScope in resetNoticeScopes,
+                isThinking = appScope in thinkingScopes,
                 loadOlderState = loadOlderByScope[appScope],
                 onLoadOlder = { onLoadOlder(appScope) },
             )

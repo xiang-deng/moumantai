@@ -1,0 +1,7 @@
+{
+  "scope": "app:spend-tracker",
+  "text": "put the monthly total in the top bar",
+  "clientMsgId": "0f2a7c11-9b0d-4a2e-8f31-6d5b1c9e000a",
+  "originConversationId": "3c9f2b71-55aa-4d0e-8a17-9b2c4d6e0001",
+  "kind": "CHAT_KIND_DEV"
+}

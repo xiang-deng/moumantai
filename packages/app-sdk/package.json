@@ -1,0 +1,44 @@
+{
+  "name": "@moumantai/app",
+  "description": "Moumantai mini-app SDK: defineApp / defineTool / defineFace plus the UI component builders.",
+  "version": "0.2.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./ui": {
+      "types": "./lib/ui/index.d.ts",
+      "default": "./lib/ui/index.js"
+    },
+    "./face-validation": {
+      "types": "./lib/face-validation.d.ts",
+      "default": "./lib/face-validation.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "node ../../scripts/clean-lib.mjs .",
+    "prepack": "npm run clean && npm run build"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.12.0",
+    "@moumantai/protocol": "0.2.0",
+    "@types/better-sqlite3": "^7.6.0",
+    "drizzle-orm": "^0.45.2",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^4.0.18"
+  }
+}

@@ -43,7 +43,7 @@ import okio.ByteString
  */
 public class ChatTodosUpdate(
   /**
-   * 'home' or 'app:<app_id>'.
+   * 'edit:<draftId>' — the dev thread's own scope.
    */
   @field:WireField(
     tag = 1,

@@ -131,13 +131,29 @@ public class ClientMessage(
     schemaIndex = 11,
   )
   public val draft_turn_cancel: DraftTurnCancelRequest? = null,
+  @field:WireField(
+    tag = 13,
+    adapter = "com.moumantai.protocol.v1.ProjectionSnapshotRequest#ADAPTER",
+    jsonName = "projectionSnapshotRequest",
+    oneofName = "payload",
+    schemaIndex = 12,
+  )
+  public val projection_snapshot_request: ProjectionSnapshotRequest? = null,
+  @field:WireField(
+    tag = 14,
+    adapter = "com.moumantai.protocol.v1.InvokeActionMsg#ADAPTER",
+    jsonName = "invokeAction",
+    oneofName = "payload",
+    schemaIndex = 13,
+  )
+  public val invoke_action: InvokeActionMsg? = null,
   unknownFields: ByteString = ByteString.EMPTY,
 ) : AndroidMessage<ClientMessage, Nothing>(ADAPTER, unknownFields) {
   init {
     require(countNonNull(hello, chat_input, tts_request, viewing, reset_conversation, invoke_tool,
-        fetch_older, preview_opt_in, draft_reload, draft_promote, draft_discard,
-        draft_turn_cancel) <= 1) {
-      "At most one of hello, chat_input, tts_request, viewing, reset_conversation, invoke_tool, fetch_older, preview_opt_in, draft_reload, draft_promote, draft_discard, draft_turn_cancel may be non-null"
+        fetch_older, preview_opt_in, draft_reload, draft_promote, draft_discard, draft_turn_cancel,
+        projection_snapshot_request, invoke_action) <= 1) {
+      "At most one of hello, chat_input, tts_request, viewing, reset_conversation, invoke_tool, fetch_older, preview_opt_in, draft_reload, draft_promote, draft_discard, draft_turn_cancel, projection_snapshot_request, invoke_action may be non-null"
     }
   }
 
@@ -164,6 +180,8 @@ public class ClientMessage(
     if (draft_promote != other.draft_promote) return false
     if (draft_discard != other.draft_discard) return false
     if (draft_turn_cancel != other.draft_turn_cancel) return false
+    if (projection_snapshot_request != other.projection_snapshot_request) return false
+    if (invoke_action != other.invoke_action) return false
     return true
   }
 
@@ -183,6 +201,8 @@ public class ClientMessage(
       result = result * 37 + (draft_promote?.hashCode() ?: 0)
       result = result * 37 + (draft_discard?.hashCode() ?: 0)
       result = result * 37 + (draft_turn_cancel?.hashCode() ?: 0)
+      result = result * 37 + (projection_snapshot_request?.hashCode() ?: 0)
+      result = result * 37 + (invoke_action?.hashCode() ?: 0)
       super.hashCode = result
     }
     return result
@@ -202,6 +222,9 @@ public class ClientMessage(
     if (draft_promote != null) result += """draft_promote=$draft_promote"""
     if (draft_discard != null) result += """draft_discard=$draft_discard"""
     if (draft_turn_cancel != null) result += """draft_turn_cancel=$draft_turn_cancel"""
+    if (projection_snapshot_request != null) result +=
+        """projection_snapshot_request=$projection_snapshot_request"""
+    if (invoke_action != null) result += """invoke_action=$invoke_action"""
     return result.joinToString(prefix = "ClientMessage{", separator = ", ", postfix = "}")
   }
 
@@ -218,10 +241,12 @@ public class ClientMessage(
     draft_promote: DraftPromoteRequest? = this.draft_promote,
     draft_discard: DraftDiscardRequest? = this.draft_discard,
     draft_turn_cancel: DraftTurnCancelRequest? = this.draft_turn_cancel,
+    projection_snapshot_request: ProjectionSnapshotRequest? = this.projection_snapshot_request,
+    invoke_action: InvokeActionMsg? = this.invoke_action,
     unknownFields: ByteString = this.unknownFields,
   ): ClientMessage = ClientMessage(hello, chat_input, tts_request, viewing, reset_conversation,
       invoke_tool, fetch_older, preview_opt_in, draft_reload, draft_promote, draft_discard,
-      draft_turn_cancel, unknownFields)
+      draft_turn_cancel, projection_snapshot_request, invoke_action, unknownFields)
 
   public companion object {
     @JvmField
@@ -247,6 +272,9 @@ public class ClientMessage(
         size += DraftPromoteRequest.ADAPTER.encodedSizeWithTag(10, value.draft_promote)
         size += DraftDiscardRequest.ADAPTER.encodedSizeWithTag(11, value.draft_discard)
         size += DraftTurnCancelRequest.ADAPTER.encodedSizeWithTag(12, value.draft_turn_cancel)
+        size += ProjectionSnapshotRequest.ADAPTER.encodedSizeWithTag(13,
+            value.projection_snapshot_request)
+        size += InvokeActionMsg.ADAPTER.encodedSizeWithTag(14, value.invoke_action)
         return size
       }
 
@@ -263,11 +291,17 @@ public class ClientMessage(
         DraftPromoteRequest.ADAPTER.encodeWithTag(writer, 10, value.draft_promote)
         DraftDiscardRequest.ADAPTER.encodeWithTag(writer, 11, value.draft_discard)
         DraftTurnCancelRequest.ADAPTER.encodeWithTag(writer, 12, value.draft_turn_cancel)
+        ProjectionSnapshotRequest.ADAPTER.encodeWithTag(writer, 13,
+            value.projection_snapshot_request)
+        InvokeActionMsg.ADAPTER.encodeWithTag(writer, 14, value.invoke_action)
         writer.writeBytes(value.unknownFields)
       }
 
       override fun encode(writer: ReverseProtoWriter, `value`: ClientMessage) {
         writer.writeBytes(value.unknownFields)
+        InvokeActionMsg.ADAPTER.encodeWithTag(writer, 14, value.invoke_action)
+        ProjectionSnapshotRequest.ADAPTER.encodeWithTag(writer, 13,
+            value.projection_snapshot_request)
         DraftTurnCancelRequest.ADAPTER.encodeWithTag(writer, 12, value.draft_turn_cancel)
         DraftDiscardRequest.ADAPTER.encodeWithTag(writer, 11, value.draft_discard)
         DraftPromoteRequest.ADAPTER.encodeWithTag(writer, 10, value.draft_promote)
@@ -295,6 +329,8 @@ public class ClientMessage(
         var draft_promote: DraftPromoteRequest? = null
         var draft_discard: DraftDiscardRequest? = null
         var draft_turn_cancel: DraftTurnCancelRequest? = null
+        var projection_snapshot_request: ProjectionSnapshotRequest? = null
+        var invoke_action: InvokeActionMsg? = null
         val unknownFields = reader.forEachTag { tag ->
           when (tag) {
             1 -> hello = ClientHello.ADAPTER.decode(reader)
@@ -309,6 +345,8 @@ public class ClientMessage(
             10 -> draft_promote = DraftPromoteRequest.ADAPTER.decode(reader)
             11 -> draft_discard = DraftDiscardRequest.ADAPTER.decode(reader)
             12 -> draft_turn_cancel = DraftTurnCancelRequest.ADAPTER.decode(reader)
+            13 -> projection_snapshot_request = ProjectionSnapshotRequest.ADAPTER.decode(reader)
+            14 -> invoke_action = InvokeActionMsg.ADAPTER.decode(reader)
             else -> reader.readUnknownField(tag)
           }
         }
@@ -325,6 +363,8 @@ public class ClientMessage(
           draft_promote = draft_promote,
           draft_discard = draft_discard,
           draft_turn_cancel = draft_turn_cancel,
+          projection_snapshot_request = projection_snapshot_request,
+          invoke_action = invoke_action,
           unknownFields = unknownFields
         )
       }
@@ -342,6 +382,9 @@ public class ClientMessage(
         draft_promote = value.draft_promote?.let(DraftPromoteRequest.ADAPTER::redact),
         draft_discard = value.draft_discard?.let(DraftDiscardRequest.ADAPTER::redact),
         draft_turn_cancel = value.draft_turn_cancel?.let(DraftTurnCancelRequest.ADAPTER::redact),
+        projection_snapshot_request =
+            value.projection_snapshot_request?.let(ProjectionSnapshotRequest.ADAPTER::redact),
+        invoke_action = value.invoke_action?.let(InvokeActionMsg.ADAPTER::redact),
         unknownFields = ByteString.EMPTY
       )
     }

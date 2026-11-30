@@ -59,7 +59,7 @@ public class NavigateMsg(
   )
   public val face_id: String? = null,
   /**
-   * Monotonic server seq (durable).
+   * Not set by this host (v1's durable seq); a client must not depend on it.
    */
   @field:WireField(
     tag = 3,

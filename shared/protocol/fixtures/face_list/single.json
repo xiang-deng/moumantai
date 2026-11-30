@@ -1,0 +1,10 @@
+{
+  "appId": "todo",
+  "faces": [
+    {
+      "faceId": "today",
+      "label": "Today",
+      "position": 0
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.host.json",
+  "compilerOptions": { "rootDir": "src", "outDir": "lib" },
+  "include": ["src"],
+  "references": [{ "path": "../app-tools" }, { "path": "../dsh-test-llm" }]
+}

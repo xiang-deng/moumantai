@@ -22,6 +22,8 @@
 #include "esp_log.h"
 
 #include <string.h>
+#include <stdlib.h>
+#include "cJSON.h"
 
 static const char *TAG = "proto_encode";
 
@@ -183,40 +185,61 @@ static bool struct_fields_encode_cb(pb_ostream_t *stream, const pb_field_t *fiel
 }
 
 /* ----------------------------------------------------------------------------
- * Invoke-tool envelope.
+ * Invoke-action envelope.
  *
- * Encodes the InvokeToolMsg with `args` populated from the cJSON tree (when
- * non-NULL). The Struct fields encode callback (struct_fields_encode_cb) is
- * installed on it->args.fields before pb_encode runs; nanopb invokes it
- * during the body encode of the args submsg, walking the cJSON object and
+ * Encodes the InvokeActionMsg with `inputs` populated from the cJSON tree
+ * (when non-NULL). The Struct fields encode callback (struct_fields_encode_cb)
+ * is installed on ia->inputs.fields before pb_encode runs; nanopb invokes it
+ * during the body encode of the inputs submsg, walking the cJSON object and
  * emitting one FieldsEntry per key/value pair.
+ *
+ * There is no InvokeToolMsg encoder: the panel has sent taps as
+ * `InvokeActionMsg` since T5.5, and the tool envelope stays on the wire only
+ * for older clients.
  * ----------------------------------------------------------------------- */
 
-esp_err_t proto_encode_invoke_tool(uint8_t *buf, size_t buf_cap, size_t *out_len, const char *tool_name,
-                                   const char *source_face_id, const char *client_request_id, const cJSON *args) {
-    if (!tool_name || !tool_name[0]) {
+esp_err_t proto_encode_invoke_action(uint8_t *buf, size_t buf_cap, size_t *out_len, const char *face_id,
+                                     const char *action_id, const char *client_command_id, const char *app_id,
+                                     const cJSON *inputs) {
+    if (!action_id || !action_id[0]) {
         if (out_len)
             *out_len = 0;
         return ESP_ERR_INVALID_ARG;
     }
-
     moumantai_v1_ClientMessage msg = moumantai_v1_ClientMessage_init_zero;
-    msg.which_payload = moumantai_v1_ClientMessage_invoke_tool_tag;
-    moumantai_v1_InvokeToolMsg *it = &msg.payload.invoke_tool;
+    msg.which_payload = moumantai_v1_ClientMessage_invoke_action_tag;
+    moumantai_v1_InvokeActionMsg *ia = &msg.payload.invoke_action;
+    if (face_id && face_id[0])
+        strncpy(ia->face_id, face_id, sizeof(ia->face_id) - 1);
+    strncpy(ia->action_id, action_id, sizeof(ia->action_id) - 1);
+    if (client_command_id && client_command_id[0])
+        strncpy(ia->client_command_id, client_command_id, sizeof(ia->client_command_id) - 1);
+    /* Which app the tap belongs to. Without it the host infers the app from
+     * whatever scope this socket last reported, which another actor can move
+     * while the tap is in flight. `app_build` stays unset: this client does not
+     * retain the face stamp, so it has no build to claim, and absent now means
+     * exactly that rather than the old `0 = don't care`. */
+    if (app_id && app_id[0])
+        strncpy(ia->app_id, app_id, sizeof(ia->app_id) - 1);
+    /* inputs is a google.protobuf.Struct since T5.5, so a tap's inputs ride
+     * typed instead of JSON-in-bytes. */
+    if (inputs && cJSON_IsObject(inputs)) {
+        ia->has_inputs = true;
+        ia->inputs.fields.funcs.encode = struct_fields_encode_cb;
+        ia->inputs.fields.arg = (void *)inputs;
+    }
+    pb_ostream_t stream = pb_ostream_from_buffer(buf, buf_cap);
+    return encode_into(&stream, moumantai_v1_ClientMessage_fields, &msg, out_len);
+}
 
-    strncpy(it->tool_name, tool_name, sizeof(it->tool_name) - 1);
-    if (source_face_id && source_face_id[0]) {
-        strncpy(it->source_face_id, source_face_id, sizeof(it->source_face_id) - 1);
-    }
-    if (client_request_id && client_request_id[0]) {
-        strncpy(it->client_request_id, client_request_id, sizeof(it->client_request_id) - 1);
-    }
-    if (args && cJSON_IsObject(args)) {
-        it->has_args = true;
-        it->args.fields.funcs.encode = struct_fields_encode_cb;
-        it->args.fields.arg = (void *)args;
-    }
-
+esp_err_t proto_encode_projection_snapshot_request(uint8_t *buf, size_t buf_cap, size_t *out_len, const char *scope) {
+    moumantai_v1_ClientMessage msg = moumantai_v1_ClientMessage_init_zero;
+    msg.which_payload = moumantai_v1_ClientMessage_projection_snapshot_request_tag;
+    moumantai_v1_ProjectionSnapshotRequest *req = &msg.payload.projection_snapshot_request;
+    req->has_resource = true;
+    req->resource.kind = moumantai_v1_ProjectionResourceKind_PROJECTION_RESOURCE_KIND_CHAT;
+    if (scope && scope[0])
+        strncpy(req->resource.scope, scope, sizeof(req->resource.scope) - 1);
     pb_ostream_t stream = pb_ostream_from_buffer(buf, buf_cap);
     return encode_into(&stream, moumantai_v1_ClientMessage_fields, &msg, out_len);
 }

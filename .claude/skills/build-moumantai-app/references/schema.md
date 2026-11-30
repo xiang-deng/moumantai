@@ -5,7 +5,7 @@
 ```ts
 import { sqliteTable, text, integer, real } from 'drizzle-orm/sqlite-core'
 import { sql } from 'drizzle-orm'
-import { id, timestamps } from 'moumantai'
+import { id, timestamps } from '@moumantai/app'
 
 export const meals = sqliteTable('meals', {
   ...id(),
@@ -21,10 +21,10 @@ Every meaningful table gets `...id()` and `...timestamps()` — do not reinvent 
 
 ## What `id()` and `timestamps()` produce
 
-From `server/src/server/db/conventions.ts`:
+From `packages/app-sdk/src/drizzle.ts`:
 
 - `id()` → `{ id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()) }`. SQL column `id`, UUID assigned at insert.
-- `timestamps()` → `createdAt` + `updatedAt` as `text` with `CURRENT_TIMESTAMP` defaults; `updatedAt` also has `$onUpdate(() => new Date().toISOString())`. SQL columns are snake_case (`created_at`, `updated_at`); Drizzle field names are camelCase — use those when reading/writing in TS.
+- `timestamps()` → `createdAt` + `updatedAt`, both `text('created_at' | 'updated_at').notNull()` with a JS-side `$defaultFn(() => new Date().toISOString())` (an ISO-8601 string, **not** SQL `CURRENT_TIMESTAMP`); `updatedAt` also carries `$onUpdate(() => new Date().toISOString())`. SQL columns are snake_case (`created_at`, `updated_at`); Drizzle field names are camelCase — use those when reading/writing in TS.
 
 ## Column types
 
@@ -36,7 +36,7 @@ From `server/src/server/db/conventions.ts`:
 | Boolean | `integer('col', { mode: 'boolean' })` | `integer` |
 | JSON blob (last resort) | `text('col', { mode: 'json' }).$type<Shape>()` | `text` |
 
-SQLite has no DATE/TIMESTAMP — use `text` with ISO-8601 strings. Enum columns: `text` + TS union on read; validate in the tool.
+SQLite has no DATE/TIMESTAMP — use `text` with ISO-8601 strings. Enum columns: `text` + TS union on read; validate in the tool (the tool's zod `input` is the right place).
 
 Foreign keys:
 
@@ -44,7 +44,7 @@ Foreign keys:
 meal_id: text('meal_id').notNull().references(() => meals.id),
 ```
 
-**Foreign keys ARE enforced at runtime.** The live per-app DB is opened through Drizzle's better-sqlite3 connection, which turns `PRAGMA foreign_keys` **ON**. So a `references()` column is a real constraint, not just a type hint:
+**Foreign keys ARE enforced at runtime.** The per-app DB is opened with better-sqlite3 (`drizzle({ connection })` in `packages/runtime/src/databases/index.ts`), and better-sqlite3 compiles SQLite with `SQLITE_DEFAULT_FOREIGN_KEYS=1` (`node_modules/better-sqlite3/deps/defines.gypi`), so every connection starts with `PRAGMA foreign_keys` **ON**. A `references()` column is a real constraint, not just a type hint:
 
 - You cannot insert a child row pointing at a missing parent.
 - **You cannot delete a parent row while child rows still reference it** — it throws `FOREIGN KEY constraint failed` (and, inside a refresh task, that error aborts the whole tick).
@@ -60,33 +60,42 @@ db.delete(cache_game_detail)
 db.delete(cache_games).where(lt(cache_games.date, cutoff)).run()
 ```
 
-Keep FK references minimal, but never assume they are unenforced — order every delete child-first. See `references/external-data-apps.md` for the full cache-prune/retention pattern.
+Keep FK references minimal, but never assume they are unenforced — order every delete child-first. See `references/external-data-apps.md` for the full cache-prune/retention pattern, and `apps/scoreboard/refresh-tasks/refresh-games.ts` for the shipped version.
 
 ## Migration generation
 
-After editing `schema.ts`, call the **`generate_migration`** MCP tool. It runs drizzle-kit against your draft's `schema.ts` AND applies the new migration to your shadow DB (`.shadow/db.sqlite`) — so the validators see the new columns immediately. (You can't run `npm`/drizzle-kit from Bash in the draft; `generate_migration` is the sandboxed equivalent.)
+After editing `schema.ts`, regenerate migrations from the app package:
 
-Output (written into your draft's `drizzle/`):
-- `0000_<adjective>_<noun>.sql` — `CREATE TABLE` statements.
-- `meta/_journal.json` — migration log.
-- `meta/0000_snapshot.json` — schema snapshot for future diffs.
+```sh
+npm install                          # brings in the app's own drizzle-kit
+npx moumantai app migrate-gen <path> # or, inside the package: npm run migrate-gen
+```
 
-Without the SQL, boot runs `migrate(db, { migrationsFolder })` against a fresh DB and finds no tables.
+`migrate-gen` needs **no running host** — it is the one `app` subcommand that only touches the app's own source tree. It runs `drizzle-kit generate` in the package directory: an app that ships a `drizzle.config.*` has it honoured verbatim, otherwise the flags are synthesized as `--dialect sqlite --schema schema.ts --out drizzle`. `--dry-run` prints the plan.
+
+Output (written into the app package's own `drizzle/`, and **committed**): `0000_<adjective>_<noun>.sql` with the `CREATE TABLE`s, `meta/0000_snapshot.json` for future diffs, and `meta/_journal.json` — **the file the installer reads** (`packageDir/drizzle/meta/_journal.json`). The app never declares a migrations path itself.
+
+Two gotchas the CLI now catches for you:
+
+- drizzle-kit is resolved from the **app's own** `node_modules/.bin` (walking up). The `npx` fallback does not actually work — drizzle-kit then resolves `drizzle-orm` from its own npx directory and fails with "Please install latest version of drizzle-orm". Keep `drizzle-kit` in the app's `devDependencies`.
+- drizzle-kit exits **0** when it cannot load the schema module at all (e.g. `@moumantai/app` doesn't resolve because dependencies were never installed). `moumantai app migrate-gen` classifies that and fails instead of printing "No schema change" — only drizzle-kit's own "No schema changes" line counts as a legitimate no-op.
 
 ## When schema changes
 
 1. Edit `schema.ts`.
-2. Call `generate_migration` again → a new `0001_*.sql` with just the delta, applied to the shadow DB.
-3. Verify with `sqlite3 -readonly .shadow/db.sqlite ".schema <table>"`, then re-run `validate_face`/`validate_tool` for affected files.
+2. Run `migrate-gen` again → a new `0001_*.sql` with just the delta, plus an updated `meta/`.
+3. `task apps:typecheck`, then `npx moumantai app link <path>` (or `npx moumantai dev`) so the running host migrates a copy of the live DB and swaps it in.
 
 ## Don't
 
-- Hand-edit generated `.sql`. Use `sql\`...\`` in `schema.ts` and call `generate_migration`.
-- Add `drizzle/` to `.gitignore` — migrations are source.
-- Import from `drizzle-orm/migrator` inside the app — the engine owns migrate.
+- Hand-edit generated `.sql`. Use `sql\`...\`` in `schema.ts` and re-run `migrate-gen`.
+- Add `drizzle/` to `.gitignore` — migrations are source. Without the SQL, a fresh DB has no tables.
+- Import from `drizzle-orm/migrator` inside the app — the runtime owns migrate (and runs it on a copy, then swaps).
 
 ## Source of truth
 
-- `server/src/server/db/conventions.ts` — `id()`, `timestamps()` definitions.
-- `.claude/skills/build-moumantai-app/scripts/db-generate.ts` — the wrapper's exact invocation.
-- `apps/diet-tracker/schema.ts`, `apps/diet-tracker/drizzle/` — worked example.
+- `packages/app-sdk/src/drizzle.ts` — `id()`, `timestamps()` definitions.
+- `packages/app-tools/src/migrate-gen.ts` — how the flags are derived and how a run is classified.
+- `packages/cli/src/commands/migrate-gen.ts` — the `moumantai app migrate-gen` terminal around it.
+- `packages/runtime/src/databases/index.ts` — how the per-app DB is opened, migrated on a copy, and swapped.
+- `apps/spend-tracker/schema.ts`, `apps/spend-tracker/drizzle/` — worked example.

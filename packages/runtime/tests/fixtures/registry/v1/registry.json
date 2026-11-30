@@ -1,0 +1,13 @@
+{
+  "name": "moumantai-examples",
+  "version": "1",
+  "apps": [
+    {
+      "id": "spend-tracker",
+      "version": "0.1.0",
+      "subdir": "spend-tracker",
+      "description": "Track daily expenses",
+      "moumantaiMinVersion": "0.1.0"
+    }
+  ]
+}

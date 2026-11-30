@@ -36,15 +36,21 @@ import okio.ByteString
  * ---------------------------------------------------------------------------
  * Client → server invoke envelope
  * ---------------------------------------------------------------------------
- * Sent by the client when a user action fires. The server deduplicates on
- * `(conversation_id, client_request_id)`, executes the tool via the same
- * `executeTool` path the agent loop uses, and broadcasts a face refresh.
+ * RETIRED — v1's tap envelope, superseded by `InvokeActionMsg`.
+ *
+ * The host answers `invoke_tool` with a protocol error and nothing else: there
+ * is no `executeTool` path any more, dedup is per-scope on `client_command_id`
+ * through a bounded tap ledger rather than `(conversation_id,
+ * client_request_id)`, and nothing is "cached for 24h". The message and its
+ * oneof tag stay on the wire because removing either would break parsing for a
+ * client built against an older descriptor; every field below is dead.
  */
+@Deprecated(message = "InvokeToolMsg is deprecated")
 public class InvokeToolMsg(
   /**
-   * Tool to invoke. Must exist in the active app's tool registry, or be the
-   * synthesized `view_<faceId>` for the active app.
+   * Tool to invoke.
    */
+  @Deprecated(message = "tool_name is deprecated")
   @field:WireField(
     tag = 1,
     adapter = "com.squareup.wire.ProtoAdapter#STRING",
@@ -55,9 +61,9 @@ public class InvokeToolMsg(
   public val tool_name: String = "",
   args: Map<String, *>? = null,
   /**
-   * Face id the action originated from (used for transcript context and
-   * scoping the synthesized view-tool to the right face).
+   * Face id the action originated from.
    */
+  @Deprecated(message = "source_face_id is deprecated")
   @field:WireField(
     tag = 3,
     adapter = "com.squareup.wire.ProtoAdapter#STRING",
@@ -67,8 +73,9 @@ public class InvokeToolMsg(
   )
   public val source_face_id: String = "",
   /**
-   * Client-generated UUID for idempotent dedup. Result cached for 24h.
+   * Client-generated UUID. `InvokeActionMsg.client_command_id` replaces it.
    */
+  @Deprecated(message = "client_request_id is deprecated")
   @field:WireField(
     tag = 4,
     adapter = "com.squareup.wire.ProtoAdapter#STRING",
@@ -78,9 +85,10 @@ public class InvokeToolMsg(
   )
   public val client_request_id: String = "",
   /**
-   * Forwarded from `Action.escalation_prompt`. When set, server posts this
-   * string instead of running the LLM escalation turn.
+   * Forwarded from the equally dead `Action.escalation_prompt`. v2 runs the
+   * escalation turn instead of posting an author-supplied string.
    */
+  @Deprecated(message = "escalation_prompt is deprecated")
   @field:WireField(
     tag = 5,
     adapter = "com.squareup.wire.ProtoAdapter#STRING",
@@ -93,6 +101,7 @@ public class InvokeToolMsg(
   /**
    * Tool arguments (already resolved client-side).
    */
+  @Deprecated(message = "args is deprecated")
   @field:WireField(
     tag = 2,
     adapter = "com.squareup.wire.ProtoAdapter#STRUCT_MAP",

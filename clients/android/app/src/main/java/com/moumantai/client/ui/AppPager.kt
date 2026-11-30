@@ -81,7 +81,7 @@ fun AppPager(
     activeAppIndex: Int,
     onAppChanged: (Int) -> Unit,
     onFaceChanged: (String, Int) -> Unit = { _, _ -> },
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
     /** Per-face form-state writer; invoked by inputs without `action`. No-op default for tests. */
     setFormValue: (key: String, value: Any?) -> Unit = { _, _ -> },
     chatMessagesByApp: Map<String, List<ChatMessage>> = emptyMap(),
@@ -253,7 +253,7 @@ fun AppPager(
 private fun MiniAppFacePager(
     app: AppState,
     onFaceChanged: (String, Int) -> Unit,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
     setFormValue: (key: String, value: Any?) -> Unit,
     serverHttpBase: String,
 ) {

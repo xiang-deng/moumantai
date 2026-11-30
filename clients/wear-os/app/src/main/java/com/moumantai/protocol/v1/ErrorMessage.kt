@@ -58,8 +58,8 @@ public class ErrorMessage(
   )
   public val message: String = "",
   /**
-   * If set, client should retry after this many milliseconds (used with
-   * `rate_limited`, `session_busy`).
+   * If set, client should retry after this many milliseconds. Sent with
+   * `RATE_LIMITED`.
    */
   @field:WireField(
     tag = 3,
@@ -69,9 +69,11 @@ public class ErrorMessage(
   )
   public val retry_after_ms: Int? = null,
   /**
-   * The `client_msg_id` of the offending input, if applicable. Populated on
-   * `stale_conversation` so the client can correlate the error back to a
-   * specific offline-queue item.
+   * The `client_msg_id` of the chat input this error refuses. Set on every
+   * refusal of one specific `ChatInput` (a stale conversation, empty text, a
+   * rate limit, an unusable image, …) so the client ends THAT optimistic
+   * bubble rather than guessing which pending send died. Unset on an error
+   * about anything else.
    */
   @field:WireField(
     tag = 4,

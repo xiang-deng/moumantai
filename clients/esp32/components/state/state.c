@@ -407,29 +407,13 @@ static void on_face_update(void *arg, esp_event_base_t base, int32_t id, void *d
         esp_event_post(STATE_EVENTS, STATE_EVT_FACE_UPDATED, &evt, sizeof(evt), 0);
 }
 
-static void on_chat(void *arg, esp_event_base_t base, int32_t id, void *data) {
-    (void)arg;
-    (void)base;
-    (void)id;
-    /* Pass pointer to chat consumer, which frees. */
-    moumantai_v1_ChatMessage *msg = *(moumantai_v1_ChatMessage **)data;
-    esp_event_post(STATE_EVENTS, STATE_EVT_CHAT_MESSAGE, &msg, sizeof(msg), 0);
-}
-
 static void on_chat_window(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg;
     (void)base;
     (void)id;
-    moumantai_v1_ChatWindowMsg *msg = *(moumantai_v1_ChatWindowMsg **)data;
-    esp_event_post(STATE_EVENTS, STATE_EVT_CHAT_WINDOW, &msg, sizeof(msg), 0);
-}
-
-static void on_chat_update(void *arg, esp_event_base_t base, int32_t id, void *data) {
-    (void)arg;
-    (void)base;
-    (void)id;
-    moumantai_v1_ChatUpdateMsg *msg = *(moumantai_v1_ChatUpdateMsg **)data;
-    esp_event_post(STATE_EVENTS, STATE_EVT_CHAT_UPDATE, &msg, sizeof(msg), 0);
+    /* Pass the pointer on to the chat consumer, which frees. */
+    chat_window_evt_t *evt = *(chat_window_evt_t **)data;
+    esp_event_post(STATE_EVENTS, STATE_EVT_CHAT_WINDOW, &evt, sizeof(evt), 0);
 }
 
 static void on_voice_state(void *arg, esp_event_base_t base, int32_t id, void *data) {
@@ -502,9 +486,7 @@ esp_err_t state_init(void) {
     esp_event_handler_register(TRANSPORT_EVENTS, TRANSPORT_EVT_APP_LIST, on_app_list, NULL);
     esp_event_handler_register(TRANSPORT_EVENTS, TRANSPORT_EVT_FACE_LIST, on_face_list, NULL);
     esp_event_handler_register(TRANSPORT_EVENTS, TRANSPORT_EVT_FACE_UPDATE, on_face_update, NULL);
-    esp_event_handler_register(TRANSPORT_EVENTS, TRANSPORT_EVT_CHAT, on_chat, NULL);
     esp_event_handler_register(TRANSPORT_EVENTS, TRANSPORT_EVT_CHAT_WINDOW, on_chat_window, NULL);
-    esp_event_handler_register(TRANSPORT_EVENTS, TRANSPORT_EVT_CHAT_UPDATE, on_chat_update, NULL);
     esp_event_handler_register(TRANSPORT_EVENTS, TRANSPORT_EVT_VOICE_STATE, on_voice_state, NULL);
     esp_event_handler_register(TRANSPORT_EVENTS, TRANSPORT_EVT_NAVIGATE, on_navigate, NULL);
 

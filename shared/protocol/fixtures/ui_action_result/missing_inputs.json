@@ -1,0 +1,6 @@
+{
+  "clientCommandId": "c8f1c4d0-6a4a-4d9e-b1a4-2e4b7c9d0003",
+  "fields": ["title", "amount"],
+  "jsonSchema": "{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\",\"description\":\"What it was\"},\"amount\":{\"type\":\"number\"}},\"required\":[\"title\",\"amount\"]}",
+  "status": "UI_ACTION_STATUS_MISSING_INPUTS"
+}

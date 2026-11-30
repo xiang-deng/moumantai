@@ -170,7 +170,7 @@ object DesignSystemTreatments {
 }
 
 // ---------------------------------------------------------------------------
-// Layout-default resolution — see shared/protocol/spec.md rule 10.
+// Layout-default resolution — see shared/protocol/spec.md rule 13.
 // Pure function over enums; identical contract across TS / Kotlin / C.
 // ---------------------------------------------------------------------------
 

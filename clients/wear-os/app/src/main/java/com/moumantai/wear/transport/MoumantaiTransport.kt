@@ -3,11 +3,9 @@ package com.moumantai.wear.transport
 import com.moumantai.protocol.v1.AppListMsg
 import com.moumantai.protocol.v1.ChatHistoryMsg
 import com.moumantai.protocol.v1.ChatInput
-import com.moumantai.protocol.v1.ChatMessage
-import com.moumantai.protocol.v1.ChatUpdateMsg
-import com.moumantai.protocol.v1.ChatWindowMsg
 import com.moumantai.protocol.v1.ClientHello
 import com.moumantai.protocol.v1.ClientMessage
+import com.moumantai.protocol.v1.CloseCode
 import com.moumantai.protocol.v1.DeviceClass
 import com.moumantai.protocol.v1.DeviceProfile
 import com.moumantai.protocol.v1.DeviceShape
@@ -15,13 +13,19 @@ import com.moumantai.protocol.v1.ErrorMessage
 import com.moumantai.protocol.v1.FaceListMsg
 import com.moumantai.protocol.v1.FaceUpdateMsg
 import com.moumantai.protocol.v1.FetchOlderMsg
-import com.moumantai.protocol.v1.InvokeToolMsg
+import com.moumantai.protocol.v1.InvokeActionMsg
 import com.moumantai.protocol.v1.NavigateMsg
+import com.moumantai.protocol.v1.ProjectionDelta
+import com.moumantai.protocol.v1.ProjectionResourceKind
+import com.moumantai.protocol.v1.ProjectionSnapshot
+import com.moumantai.protocol.v1.ProjectionSnapshotRequest
 import com.moumantai.protocol.v1.ResetConversationMsg
 import com.moumantai.protocol.v1.ResetNoticeMsg
+import com.moumantai.protocol.v1.ResourceId
 import com.moumantai.protocol.v1.ServerHello
 import com.moumantai.protocol.v1.ServerMessage
 import com.moumantai.protocol.v1.UiActionEscalated
+import com.moumantai.protocol.v1.UiActionResult
 import com.moumantai.protocol.v1.ViewingMsg
 import com.moumantai.protocol.v1.VoiceState
 import com.moumantai.transport.BinaryFrame
@@ -52,7 +56,10 @@ import java.util.concurrent.TimeUnit
  * shared envelope: `[1 byte type] [2 byte LE header_len] [proto header] [payload]`.
  * The server disambiguates by the leading byte.
  */
-class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") : Transport {
+// `open` so unit tests can substitute a capturing subclass: see the
+// `sendEnvelope` comment below for why the seam lives there rather than on
+// this class declaration alone.
+open class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") : Transport {
 
     companion object {
         private const val TAG = "MoumantaiTransport"
@@ -62,9 +69,13 @@ class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") :
         const val PROTO_SUBPROTOCOL = "moumantai.v1.proto"
 
         /** WebSocket close codes surfaced by the Moumantai server. */
-        const val CLOSE_UNKNOWN_SESSION = 4003
-        const val CLOSE_SESSION_IN_USE = 4004
-        const val CLOSE_PAIRING_REQUIRED = 4008
+        /**
+         * The one close code this client reacts to, from the generated enum.
+         * Three were hand-declared as integer literals here, two of which
+         * nothing read — while the server sends six. `CloseCode.kt` comes from
+         * the same `.proto` the server encodes from and cannot drift from it.
+         */
+        val CLOSE_PAIRING_REQUIRED = CloseCode.CLOSE_CODE_PAIRING_REQUIRED.value
 
         /** Fixed retry cadence while waiting for pairing approval (ms). */
         const val PAIRING_RETRY_MS = 4_000L
@@ -131,10 +142,7 @@ class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") :
 
     // -- Callbacks -----------------------------------------------------------
 
-    override var onChatMessage: ((ChatMessage) -> Unit)? = null
-    override var onChatWindow: ((ChatWindowMsg) -> Unit)? = null
     override var onChatHistory: ((ChatHistoryMsg) -> Unit)? = null
-    override var onChatUpdate: ((ChatUpdateMsg) -> Unit)? = null
     override var onResetNotice: ((ResetNoticeMsg) -> Unit)? = null
     override var onVoiceState: ((VoiceState) -> Unit)? = null
     override var onAppList: ((AppListMsg) -> Unit)? = null
@@ -147,6 +155,9 @@ class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") :
     override var onServerHello: ((ServerHello) -> Unit)? = null
     override var onError: ((ErrorMessage) -> Unit)? = null
     override var onUiActionEscalated: ((UiActionEscalated) -> Unit)? = null
+    override var onProjectionSnapshot: ((ProjectionSnapshot) -> Unit)? = null
+    override var onProjectionDelta: ((ProjectionDelta) -> Unit)? = null
+    override var onUiActionResult: ((UiActionResult) -> Unit)? = null
     override var navIntentProvider: (() -> NavIntent)? = null
 
     // -- Public API ----------------------------------------------------------
@@ -201,22 +212,63 @@ class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") :
         lastSentScope = null
     }
 
-    override fun sendInvokeTool(
-        toolName: String,
+    override fun sendInvokeAction(
+        actionId: String,
         args: Map<String, Any?>?,
         sourceFaceId: String,
-        clientRequestId: String,
+        clientCommandId: String,
+        appId: String,
+        appBuild: Long?,
+        ask: Boolean?,
     ) {
         sendEnvelope(
             ClientMessage(
-                invoke_tool = InvokeToolMsg(
-                    tool_name = toolName,
-                    args = args,
-                    source_face_id = sourceFaceId,
-                    client_request_id = clientRequestId,
+                invoke_action = InvokeActionMsg(
+                    face_id = sourceFaceId,
+                    action_id = actionId,
+                    client_command_id = clientCommandId,
+                    inputs = structInputs(args),
+                    app_id = appId,
+                    app_build = appBuild,
+                    ask = ask,
                 ),
             ),
         )
+    }
+
+    override fun sendProjectionSnapshotRequest(scope: String) {
+        sendEnvelope(
+            ClientMessage(
+                projection_snapshot_request = ProjectionSnapshotRequest(
+                    resource = ResourceId(
+                        kind = ProjectionResourceKind.PROJECTION_RESOURCE_KIND_CHAT,
+                        scope = scope,
+                    ),
+                ),
+            ),
+        )
+    }
+
+    /**
+     * Shape resolved action args for `InvokeActionMsg.inputs`, which is a
+     * `google.protobuf.Struct` since T5.5 (Wire models one as `Map<String, *>`).
+     *
+     * Wire's `STRUCT_MAP` adapter accepts only `String`, `Double`, `Boolean`,
+     * `List`, `Map` and `null` — a Kotlin `Int` or `Long` throws at encode
+     * time. proto's `Value` has a single double number, so widening every
+     * `Number` is lossless for anything a face can carry.
+     */
+    private fun structInputs(args: Map<String, Any?>?): Map<String, *>? {
+        if (args.isNullOrEmpty()) return null
+        return args.mapValues { (_, v) -> structValue(v) }
+    }
+
+    private fun structValue(v: Any?): Any? = when (v) {
+        null, is String, is Boolean -> v
+        is Number -> v.toDouble()
+        is List<*> -> v.map { structValue(it) }
+        is Map<*, *> -> v.entries.associate { (k, value) -> k.toString() to structValue(value) }
+        else -> v.toString()
     }
 
     override fun sendChatInput(
@@ -372,7 +424,11 @@ class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") :
 
     // -- Internal: outbound envelope helper ----------------------------------
 
-    private fun sendEnvelope(envelope: ClientMessage) {
+    // `internal open` (not `private`) so unit tests can substitute a capturing
+    // override: this is the one choke point every outbound envelope passes
+    // through, so a test subclassing this method observes the real wire shape
+    // built by `sendInvokeAction`/`sendChatInput`/etc. instead of a mock of it.
+    internal open fun sendEnvelope(envelope: ClientMessage) {
         ws?.send(ClientMessage.ADAPTER.encode(envelope).toByteString())
     }
 
@@ -407,20 +463,27 @@ class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") :
             onServerHello?.invoke(msg)
             return
         }
-        envelope.chat?.let { msg ->
-            onChatMessage?.invoke(msg)
-            return
-        }
-        envelope.chat_window?.let { msg ->
-            onChatWindow?.invoke(msg)
-            return
-        }
+        envelope.chat?.let { return }
+        envelope.chat_window?.let { return }
+        envelope.chat_update?.let { return }
+        // chat_history is NOT a leftover: it is the reply to a fetch_older this
+        // client sent. Dropping it here is what made "load older messages" dead
+        // on every Kotlin client — the request went out and the page was thrown
+        // away before the ViewModel ever saw it.
         envelope.chat_history?.let { msg ->
             onChatHistory?.invoke(msg)
             return
         }
-        envelope.chat_update?.let { msg ->
-            onChatUpdate?.invoke(msg)
+        envelope.projection_snapshot?.let { msg ->
+            onProjectionSnapshot?.invoke(msg)
+            return
+        }
+        envelope.projection_delta?.let { msg ->
+            onProjectionDelta?.invoke(msg)
+            return
+        }
+        envelope.ui_action_result?.let { msg ->
+            onUiActionResult?.invoke(msg)
             return
         }
         envelope.reset_notice?.let { msg ->

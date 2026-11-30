@@ -1,0 +1,34 @@
+{
+  // Type-checks every package's tests against the BUILT declarations of the
+  // packages they import (`tsc -b` builds the references first). Tests are
+  // deliberately outside the emit program so no test file can leak into lib/.
+  "extends": "./tsconfig.host.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "incremental": true,
+    // Tests never emit, and `install.test.ts` reaches across into another
+    // project's sources — rewriting would trip TS2878 for no benefit.
+    "rewriteRelativeImportExtensions": false,
+    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.tests.tsbuildinfo"
+  },
+  "include": ["packages/*/tests/**/*.ts"],
+  "references": [
+    { "path": "./shared/protocol" },
+    { "path": "./packages/app-sdk" },
+    { "path": "./packages/app-tools" },
+    { "path": "./packages/runtime" },
+    { "path": "./packages/dsh" },
+    { "path": "./packages/device-server" },
+    { "path": "./packages/drafts" },
+    { "path": "./packages/dsh-kernel" },
+    { "path": "./packages/dsh-plugin" },
+    { "path": "./packages/cli" },
+    { "path": "./packages/dsh-test-llm" },
+    { "path": "./packages/test-support" },
+    { "path": "./packages/voice" }
+  ]
+}

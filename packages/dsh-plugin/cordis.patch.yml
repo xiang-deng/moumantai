@@ -1,0 +1,124 @@
+# Moumantai runtime bundle — composable over EITHER `@moumantai/dsh-kernel`
+# (headless standalone) OR `@deepseek-ai/dsh-base` + `@deepseek-ai/dsh-web-app`
+# (DSH Desktop / DSH Web).
+#
+# Structural isolation by composition (three isolated realms):
+#   1. `mmt-agent-realm` (`@moumantai/dsh-plugin/agent-realm`): boots
+#      `agent-realm.cordis.yml` inside a dedicated child Cordis `Context` with
+#      its own private `Events` bus and `$DSH_HOME/moumantai/sessions` root so
+#      mini-app chats NEVER collide with DSH Desktop/Web's coding sessions,
+#      checkpoint policy, session-title LLM hooks, sandbox approvals, or preset
+#      picker — while bridging shared `llm`, `credentials`, `agentDefaultModel`,
+#      `attachments`, `storage`, and `timer`.
+#   2. `mmt-device-listener`: isolates `webServer` so the LAN/loopback device
+#      WebSocket listener (`mmt-web` + `mmt-device-server`) never collides with
+#      DSH Web/Desktop's own `webServer` (while still publishing `mmtDeviceServer`
+#      to the root context).
+#   3. `mmt-admin`: isolates `webServer` onto `127.0.0.1` for the loopback CLI
+#      admin surface (`mmt-admin-web` + `mmt-admin-api`).
+
+- insert:
+    - id: mmt-control-store
+      name: '@moumantai/runtime/control-store'
+    - id: mmt-devices
+      # The device allowlist + the enrollment window. Mini-app-plane
+      # persistence: the device server, admin realm, and companion UI all read it.
+      name: '@moumantai/runtime/devices'
+    - id: mmt-directory
+      name: '@moumantai/runtime/app-directory'
+    - id: mmt-builds
+      name: '@moumantai/runtime/app-builds'
+      config:
+        # Profile-relative on purpose: an artifact must live inside the profile
+        # tree for its bare imports to resolve (P4). The row resolves it against
+        # `ctx.baseUrl`, which is the profile directory (P3).
+        buildsRoot: ./.moumantai/builds
+    - id: mmt-databases
+      name: '@moumantai/runtime/app-databases'
+      config:
+        appsRoot: !!js dshHomePath('moumantai/apps')
+    - id: mmt-registry
+      name: '@moumantai/runtime/registry'
+    - id: mmt-activator
+      name: '@moumantai/runtime/app-activator'
+      config:
+        # Data-plane residency only; agent residency lives on `mmt-app-agents`.
+        maxWarmApps: 16
+        appIdleMs: 600000
+    - id: mmt-home
+      name: '@moumantai/runtime/home'
+    - id: mmt-faces
+      name: '@moumantai/runtime/face-runtime'
+    - id: mmt-refresh
+      name: '@moumantai/runtime/refresh-runtime'
+
+    # ── 1. Isolated Mini-App Agent & Session Plane (Dedicated Child Context) ─
+    - id: mmt-agent-realm
+      name: '@moumantai/dsh-plugin/agent-realm'
+
+    # ── Installed App Composition + Installer ────────────────────────────────
+    - id: mmt-apps-include
+      # Installed apps live in a Moumantai-owned file inside the profile
+      # directory — never in the profile's own `cordis.patch.yml` (P10).
+      name: 'cordis:include'
+      config:
+        path: ./moumantai/apps.cordis.yml
+        initial: []
+    - id: mmt-installer
+      name: '@moumantai/runtime/app-installer'
+      config:
+        includeRow: mmt-apps-include
+
+    # ── 2. Isolated Device WebSocket Listener ────────────────────────────────
+    - id: mmt-device-listener
+      name: 'cordis:group'
+      group: true
+      isolate:
+        webServer: true
+      config:
+        - id: mmt-web
+          # The one HTTP/WebSocket listener devices reach. `dsh-host-webserver`
+          # forbids wildcard addresses (0.0.0.0 / ::) and requires a concrete
+          # IPv4 or IPv6 literal; default to 127.0.0.1 and let operators bind a
+          # LAN interface IP via `MOUMANTAI_HOST` (or profile `cordis.patch.yml`).
+          name: '@deepseek-ai/dsh-host-webserver'
+          config:
+            host: !!js process.env.MOUMANTAI_HOST || '127.0.0.1'
+            port: !!js Number(process.env.MOUMANTAI_PORT || 3000)
+        - id: mmt-device-server
+          name: '@moumantai/device-server'
+          config:
+            devMode: !!js process.env.MOUMANTAI_DEV === '1'
+
+    - id: mmt-voice
+      # The audio pipeline on the device socket: uses DSH's `speechToText`
+      # (e.g. offline local SenseVoice) when mounted, else OpenAI key, else mock.
+      name: '@moumantai/device-server/voice'
+
+    - id: mmt-dev-watch
+      name: '@moumantai/runtime/dev-watch'
+      disabled: !!js process.env.MOUMANTAI_DEV !== '1'
+      config:
+        debounceMs: 300
+
+    - id: mmt-drafts
+      name: '@moumantai/drafts'
+      disabled: !!js process.env.MOUMANTAI_DEV !== '1'
+      config:
+        draftsRoot: !!js dshHomePath('moumantai/drafts')
+        sourcesRoot: !!js dshHomePath('moumantai/sources')
+
+    # ── 3. Isolated Loopback CLI Admin Listener ──────────────────────────────
+    - id: mmt-admin
+      name: 'cordis:group'
+      group: true
+      isolate:
+        webServer: true
+      config:
+        - id: mmt-admin-web
+          name: '@deepseek-ai/dsh-host-webserver'
+          config:
+            host: '127.0.0.1'
+            port: !!js Number(process.env.MOUMANTAI_ADMIN_PORT || 0)
+        - id: mmt-admin-api
+          name: '@moumantai/device-server/admin'

@@ -36,7 +36,8 @@ import okio.ByteString
  * ---------------------------------------------------------------------------
  * Client requests a non-destructive reset of a scope's conversation.
  * Server aborts any in-flight turn, archives the current conversation, and
- * starts a fresh one. Response: `ChatWindowMsg` with empty entries.
+ * starts a fresh one. There is no direct reply: the scope's viewers receive
+ * its new window as a chat `ProjectionSnapshot` at a new stamp generation.
  */
 public class ResetConversationMsg(
   /**

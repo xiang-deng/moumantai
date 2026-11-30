@@ -22,7 +22,7 @@ PB_BIND(moumantai_v1_ErrorMessage, moumantai_v1_ErrorMessage, 2)
 PB_BIND(moumantai_v1_ResetConversationMsg, moumantai_v1_ResetConversationMsg, AUTO)
 
 
-PB_BIND(moumantai_v1_ResetNoticeMsg, moumantai_v1_ResetNoticeMsg, AUTO)
+PB_BIND(moumantai_v1_ResetNoticeMsg, moumantai_v1_ResetNoticeMsg, 2)
 
 
 

@@ -14,7 +14,10 @@ export interface AppShellProps {
  */
 export function AppShell({ activeIndex, onActiveChange, children }: AppShellProps) {
   const trackRef = useRef<HTMLDivElement>(null)
+  const NEIGHBOR_WINDOW = 1
   const pages = Children.toArray(children)
+  const start = Math.max(0, activeIndex - NEIGHBOR_WINDOW)
+  const end = Math.min(pages.length - 1, activeIndex + NEIGHBOR_WINDOW)
   const isProgrammaticScrollRef = useRef(false)
 
   // Programmatic scroll when activeIndex changes externally (e.g. server navigate).
@@ -45,7 +48,7 @@ export function AppShell({ activeIndex, onActiveChange, children }: AppShellProp
         for (const entry of entries) {
           if (entry.intersectionRatio > bestRatio) {
             bestRatio = entry.intersectionRatio
-            const idx = Number((entry.target as HTMLElement).dataset.pageIndex)
+            const idx = Number((entry.target as HTMLElement).dataset.appIndex)
             if (!Number.isNaN(idx)) bestIndex = idx
           }
         }
@@ -60,8 +63,20 @@ export function AppShell({ activeIndex, onActiveChange, children }: AppShellProp
   return (
     <div ref={trackRef} className={styles.track}>
       {pages.map((page, i) => (
-        <div key={i} data-page-index={i} className={styles.page}>
-          {page}
+        <div
+          key={i}
+          // `data-app-index`, not a shared `data-page-index`: FacePager stacks
+          // its own pages inside these, so one attribute made `[data-page-index="1"]`
+          // ambiguous between "second app" and "second face of some app".
+          data-app-index={i}
+          // Neighbour pages stay mounted (that is the point of the proximity
+          // window) but must not take taps — a tap landing on the app one swipe
+          // away dispatches against a face the user cannot see. Pointer events
+          // pass through to the scroll track, so the swipe itself still works.
+          data-active={i === activeIndex}
+          className={styles.page}
+        >
+          {i >= start && i <= end ? page : null}
         </div>
       ))}
     </div>

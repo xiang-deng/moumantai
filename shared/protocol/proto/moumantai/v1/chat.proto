@@ -7,6 +7,7 @@ package moumantai.v1;
 import "google/protobuf/struct.proto";
 import "moumantai/v1/components.proto";
 import "moumantai/v1/enums.proto";
+import "moumantai/v1/stamp.proto";
 
 option java_package = "com.moumantai.protocol.v1";
 
@@ -36,7 +37,10 @@ enum TodoStatus {
 // Server → client chat
 // ---------------------------------------------------------------------------
 
-// A chat message delivered from the server (user echo or assistant reply).
+// LEGACY — no longer sent. v1's per-row chat frame: a v2 host projects chat
+// as `ProjectionSnapshot` / `ProjectionDelta` carrying `ChatSnapshot` /
+// `ChatDelta`, and clients ignore a `ServerMessage.chat` frame. The message and
+// its tag stay (additive-only) so an older peer still parses.
 message ChatMessage {
   // Unique message UUID.
   string id = 1;
@@ -70,8 +74,9 @@ message ChatMessage {
   optional ChatKind kind = 13;
 }
 
-// One entry in a `ChatWindowMsg`: the authoritative server-side snapshot of a
-// row in the visible chat log.
+// One row of the visible chat log: an element of `ChatSnapshot.entries` /
+// `ChatDelta.entries` and of `ChatHistoryMsg.entries` (and of the legacy
+// `ChatWindowMsg`).
 message ChatWindowEntry {
   // Message row UUID.
   string id = 1;
@@ -81,16 +86,20 @@ message ChatWindowEntry {
   ChatRole role = 3;
   // Message body.
   string text = 4;
-  // 'direct_user_chat' | 'delegated_from_home'. Empty / unset for older rows.
+  // Not set by this host. v1 wrote 'direct_user_chat' | 'delegated_from_home';
+  // a delegated row is now marked by `source` alone.
   optional string turn_mode = 5;
   // 'home' for delegated entries in a target app's log; unset otherwise.
   optional string source = 6;
-  // Parsed tool_calls bag if present. Free-form per server.
+  // Not set by this host: tool activity is not projected into the chat log.
   optional google.protobuf.Struct tool_calls = 7;
-  // Client-generated idempotency key. Persisted on user rows for
-  // optimistic-bubble reconciliation across reconnect.
+  // Id of the input that wrote this row: the `ChatInput.client_msg_id` on a
+  // user row (a host-minted UUID when the input carried none), the tap's
+  // `client_command_id` on a UI-action row. A client retires the optimistic
+  // bubble it sent under that id when a window carries the row.
   optional string client_msg_id = 8;
-  // Turn lifecycle status.
+  // Set on a UI-action row once its command settles (COMPLETED / FAILED) and
+  // on a user row whose turn ended without success; unset on every other row.
   optional TurnStatus status = 9;
   // Short failure tag when status is a terminal-failure variant.
   optional string failure_reason = 10;
@@ -98,14 +107,16 @@ message ChatWindowEntry {
   string created_at = 11;
   // See `ChatMessage.origin_device_id`. Set only on user rows.
   optional string origin_device_id = 12;
-  // Thread kind. Unset == CHAT.
+  // Not set by this host: a dev thread's rows travel on the thread's own
+  // `edit:<draftId>` scope, so the scope already names the thread.
   optional ChatKind kind = 13;
 }
 
-// Server → client authoritative snapshot of a scope's active conversation.
-// Sent in response to `ViewingMsg` and after `ResetConversationMsg`.
-// Not durable. Client replaces its chat log wholesale; a changed
-// `conversation_id` signals to drop the prior cache.
+// LEGACY — no longer sent. v1's whole-window chat frame, superseded by the
+// chat `ProjectionSnapshot` (`ChatSnapshot`) a v2 host sends on `viewing`,
+// after a reset and on a stamp gap. Clients ignore a
+// `ServerMessage.chat_window` frame; the message and its tag stay
+// (additive-only) so an older peer still parses.
 message ChatWindowMsg {
   // 'home' or 'app:<app_id>'.
   string scope = 1;
@@ -117,9 +128,10 @@ message ChatWindowMsg {
   optional ChatKind kind = 4;
 }
 
-// Server → client incremental status update for an existing user row — sent
-// when a turn transitions state without a new chat row. Broadcast to every
-// socket in the scope for multi-device coherence.
+// LEGACY — no longer sent. v1's per-row status update: a v2 host carries turn
+// state as `ChatSnapshot.turn_status` / `ChatDelta.turn_status` and a row's
+// own `ChatWindowEntry.status`. Clients ignore a `ServerMessage.chat_update`
+// frame; the message and its tag stay (additive-only).
 message ChatUpdateMsg {
   // 'home' or 'app:<app_id>'.
   string scope = 1;
@@ -144,6 +156,8 @@ message ChatUpdateMsg {
 message VoiceState {
   // Current state machine value.
   VoiceStateValue state = 1;
+  // Staleness stamp for snapshot/delta apply.
+  Stamp stamp = 100;
 }
 
 // Server → client request to render pre-generated TTS audio.
@@ -167,8 +181,11 @@ message AudioChunkHeader {
   int32 sample_rate = 3;
   // True when this is the last chunk in the stream / utterance.
   bool final = 4;
-  // Client-generated UUID for idempotent retries — set on the final chunk
-  // of a client→server upload only.
+  // Client-generated UUID for idempotent retries, on the final chunk of a
+  // client→server upload. The host keys the transcript's turn by it exactly as
+  // it keys a ChatInput by its client_msg_id: a replayed utterance with the
+  // same id is acknowledged with the chat window, not run again. Absent or
+  // empty means "no id", and every such clip is a new turn.
   optional string client_msg_id = 5;
 }
 
@@ -181,14 +198,20 @@ message AudioChunkHeader {
 message ChatInput {
   // 'home' or 'app:<app_id>'.
   string scope = 1;
-  // User text (UTF-8, soft-capped per server config). May be empty when
-  // image_data is set (caption-less image send).
+  // User text (UTF-8). No per-message cap beyond the socket's inbound frame
+  // limit. May be empty only when image_data is set (caption-less image
+  // send); blank text with no image is refused.
   string text = 2;
   // Client-generated UUID for idempotent retries from the offline queue.
   optional string client_msg_id = 3;
   // Conversation id snapshot taken at enqueue time (offline-queue path only).
-  // When set AND non-matching to the server's current active conversation
-  // for `scope`, the server rejects with `error.code = STALE_CONVERSATION`.
+  //
+  // Enforced (T7.9). When set AND non-matching to the server's current active
+  // conversation for `scope`, the server rejects with
+  // `error.code = STALE_CONVERSATION` before spending a turn. Absent or empty
+  // is "no claim" and always proceeds. A scope whose conversation has not been
+  // bound yet has nothing to mismatch, so a claim against a freshly booted
+  // host is accepted rather than refused.
   optional string origin_conversation_id = 4;
   // Inline image attachment. Client should downscale to ~1568px long edge.
   // Empty bytes treated as absent.
@@ -225,13 +248,13 @@ message FetchOlderMsg {
   // 'home' or 'app:<app_id>'.
   string scope = 1;
   // Exclusive cursor: return entries with seq < before_seq, ordered ascending.
-  // Set to the oldest seq currently held locally; 0 means "from newest"
-  // (effectively last `limit` entries — same as ChatWindowMsg without seq
-  // gating).
+  // Set to the oldest seq currently held locally; 0 (or less) means the
+  // newest page — the last `limit` entries.
   int64 before_seq = 2;
-  // Page size. Server clamps to a sane max (e.g., 200). Default 50 if 0.
+  // Page size. Server clamps to 200. Default 50 if 0.
   int32 limit = 3;
-  // Thread kind. Unset == CHAT.
+  // Ignored by this host: a dev thread's history is fetched by naming the
+  // thread's `edit:<draftId>` scope.
   optional ChatKind kind = 4;
 }
 
@@ -246,7 +269,7 @@ message ChatHistoryMsg {
   repeated ChatWindowEntry entries = 3;
   // True when older entries still exist before the oldest returned.
   bool has_more = 4;
-  // Thread kind. Unset == CHAT.
+  // Not set by this host (see `FetchOlderMsg.kind`).
   optional ChatKind kind = 5;
 }
 
@@ -258,7 +281,7 @@ message ChatHistoryMsg {
 // detects TodoWrite events and forwards the list; the PWA renders a pinned
 // progress card in the dev chat.
 message ChatTodosUpdate {
-  // 'home' or 'app:<app_id>'.
+  // 'edit:<draftId>' — the dev thread's own scope.
   string scope = 1;
   // Owning dev conversation UUID.
   string conversation_id = 2;

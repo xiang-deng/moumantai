@@ -7,8 +7,20 @@
 # Syntax: <fully.qualified.field.name> max_size:<bytes>
 # (Verified syntax — the `*` glob form does NOT work; spell out each field.)
 #
-# Field-number rule: every variable-length field on a message ESP32 decodes
-# must appear here.
+# Field rule: every variable-length field on a message ESP32 decodes must
+# appear here — either with a bound (`max_size` / `max_count` /
+# `submsg_callback`), or as a commented line saying why the firmware skips it.
+# A variable-length field with neither becomes a `pb_callback_t` that nobody
+# installs, and nanopb then drops it silently on decode. `task
+# protocol:lint-coverage --strict` catches the renderer half of that; this file
+# is the decode half.
+#
+# A bound is a buffer size, not a wire limit: the panel's wire_clamp
+# (clients/esp32/components/transport/wire_clamp.h) cuts a longer string, or a
+# longer static array, to fit before nanopb sees the frame, instead of letting
+# nanopb fail the whole frame. A cut is harmless for text a person reads and
+# fatal for an id something compares — so ids are bounded to hold the host's
+# real ids whole, and free text is bounded by what the panel can show.
 
 # ---------------------------------------------------------------------------
 # Strings: short identifiers (≤64 bytes)
@@ -20,9 +32,13 @@ moumantai.v1.ClientHello.current_app_id    max_size:64
 moumantai.v1.ClientHello.current_face_id   max_size:64
 moumantai.v1.ClientHello.device_id         max_size:64
 
+# Conversation ids are the host's `mmt-<scope>-<uuid>`: 45 bytes plus the app
+# id for `app:<id>` (82 for an `edit:<draftId>` scope), and app ids have no
+# length limit. 128 holds an app id of up to 83 characters. Every
+# conversation_id below uses it.
 moumantai.v1.ResetConversationMsg.scope            max_size:64
 moumantai.v1.ResetNoticeMsg.scope                  max_size:64
-moumantai.v1.ResetNoticeMsg.conversation_id        max_size:64
+moumantai.v1.ResetNoticeMsg.conversation_id        max_size:128
 moumantai.v1.ResetNoticeMsg.requester_session_id   max_size:64
 moumantai.v1.ResetNoticeMsg.timestamp              max_size:32
 
@@ -30,26 +46,30 @@ moumantai.v1.ResetNoticeMsg.timestamp              max_size:32
 moumantai.v1.ErrorMessage.message       max_size:256
 moumantai.v1.ErrorMessage.client_msg_id max_size:64
 
-# Chat message identifiers + scope.
+# Legacy chat frames — ChatMessage, ChatWindowMsg, ChatUpdateMsg. The host no
+# longer sends them (chat is projection_snapshot / projection_delta) and the
+# panel's dispatcher drops their tags undecoded. Their bounds stay so the C
+# fixture leg of `task protocol:test-cross-language` still round-trips them.
 moumantai.v1.ChatMessage.id                 max_size:64
 moumantai.v1.ChatMessage.scope              max_size:64
-moumantai.v1.ChatMessage.conversation_id    max_size:64
+moumantai.v1.ChatMessage.conversation_id    max_size:128
 moumantai.v1.ChatMessage.timestamp          max_size:32
 moumantai.v1.ChatMessage.client_msg_id      max_size:64
 moumantai.v1.ChatMessage.failure_reason     max_size:64
 moumantai.v1.ChatMessage.audio_url          max_size:512
 moumantai.v1.ChatMessage.origin_device_id   max_size:64
 
-# Chat content body — the only long-string field.
 moumantai.v1.ChatMessage.text               max_size:1024
 
 moumantai.v1.ChatInput.scope                  max_size:64
 moumantai.v1.ChatInput.text                   max_size:1024
 moumantai.v1.ChatInput.client_msg_id          max_size:64
-moumantai.v1.ChatInput.origin_conversation_id max_size:64
+moumantai.v1.ChatInput.origin_conversation_id max_size:128
 moumantai.v1.ChatInput.image_mime_type        max_size:32
 
-# Chat window entries.
+# Chat window entries — the rows of ChatSnapshot / ChatDelta (and of the
+# undecoded ChatWindowMsg / ChatHistoryMsg). `text` is the long free-text
+# field: a longer reply is cut to 1 KB on the panel, not dropped.
 moumantai.v1.ChatWindowEntry.id                 max_size:64
 moumantai.v1.ChatWindowEntry.text               max_size:1024
 moumantai.v1.ChatWindowEntry.turn_mode          max_size:32
@@ -60,20 +80,26 @@ moumantai.v1.ChatWindowEntry.origin_device_id   max_size:64
 moumantai.v1.ChatWindowEntry.created_at         max_size:32
 
 moumantai.v1.ChatWindowMsg.scope            max_size:64
-moumantai.v1.ChatWindowMsg.conversation_id  max_size:64
+moumantai.v1.ChatWindowMsg.conversation_id  max_size:128
 # entries: callback-decoded; storing 64 entries inline = 90 KB struct → busts the 320 KB heap
 # moumantai.v1.ChatWindowMsg.entries        max_count:64
 
+# ChatTodosUpdate + every drafts.proto message: dev-mode (coding-agent draft)
+# frames. The panel has no dev surface and its dispatcher has no case for them,
+# so their string fields stay unbound callbacks. Deliberate — bind them only if
+# the firmware ever grows a dev thread.
+
 moumantai.v1.ChatUpdateMsg.scope             max_size:64
-moumantai.v1.ChatUpdateMsg.conversation_id   max_size:64
+moumantai.v1.ChatUpdateMsg.conversation_id   max_size:128
 moumantai.v1.ChatUpdateMsg.id                max_size:64
 moumantai.v1.ChatUpdateMsg.failure_reason    max_size:64
 moumantai.v1.ChatUpdateMsg.origin_device_id  max_size:64
 
-# Chat history pagination.
+# Chat history pagination. The panel sends no FetchOlderMsg and drops
+# ChatHistoryMsg undecoded; bounded for the C fixture leg.
 moumantai.v1.FetchOlderMsg.scope            max_size:64
 moumantai.v1.ChatHistoryMsg.scope           max_size:64
-moumantai.v1.ChatHistoryMsg.conversation_id max_size:64
+moumantai.v1.ChatHistoryMsg.conversation_id max_size:128
 
 # Audio + image binary frame headers (proto-encoded leading bytes).
 moumantai.v1.AudioChunkHeader.scope          max_size:64
@@ -93,6 +119,10 @@ moumantai.v1.AppInfo.app_id  max_size:64
 moumantai.v1.AppInfo.label   max_size:64
 moumantai.v1.AppInfo.icon    max_size:64
 moumantai.v1.AppListMsg.apps max_count:16
+# theme_seed: the panel has one compiled theme, no per-app dynamic palette, so
+# it stays an unbound callback and nanopb skips it. Deliberate — 16 AppInfos
+# would carry 1 KB of seed buffers nothing reads.
+# moumantai.v1.AppInfo.theme_seed max_size:16
 
 moumantai.v1.FaceInfo.face_id   max_size:64
 moumantai.v1.FaceInfo.label     max_size:64
@@ -103,7 +133,7 @@ moumantai.v1.FaceListMsg.faces  max_count:16
 moumantai.v1.FaceUpdateMsg.scope      max_size:64
 moumantai.v1.FaceUpdateMsg.app_id     max_size:64
 moumantai.v1.FaceUpdateMsg.face_id    max_size:64
-# components: callback-decoded; ComponentDef contains a 23-variant union plus
+# components: callback-decoded; ComponentDef contains a 25-variant union plus
 # every static buffer for max-sized children/options. 128 of those inline
 # would be ~700 KB — busts the 320 KB heap. Streamed into a heap-allocated
 # array of pointers in transport.c (parallel to the legacy protocol_parse.c).
@@ -113,6 +143,10 @@ moumantai.v1.FaceUpdateMsg.face_id    max_size:64
 moumantai.v1.NavigateMsg.app_id       max_size:64
 moumantai.v1.NavigateMsg.face_id      max_size:64
 moumantai.v1.ViewingMsg.scope         max_size:64
+moumantai.v1.ViewingMsg.face_id       max_size:64
+# params: a google.protobuf.Struct. ESP32 has no per-face view params to send,
+# so `fields` stays a callback nobody installs and nothing is written. Give it
+# a submsg_callback only if the firmware ever needs to encode params.
 moumantai.v1.UiActionEscalated.scope  max_size:64
 
 # ---------------------------------------------------------------------------
@@ -155,7 +189,8 @@ moumantai.v1.RowComponent.horizontal_arrangement  max_size:32
 moumantai.v1.RowComponent.vertical_alignment      max_size:32
 moumantai.v1.CardComponent.children               max_count:32
 moumantai.v1.CardComponent.children               max_size:64
-moumantai.v1.CardComponent.variant                max_size:32
+moumantai.v1.CardComponent.emphasis               max_size:32
+moumantai.v1.CardComponent.tone                   max_size:32
 moumantai.v1.BoxComponent.children                max_count:16
 moumantai.v1.BoxComponent.children                max_size:64
 moumantai.v1.BoxComponent.content_alignment       max_size:16
@@ -169,9 +204,16 @@ moumantai.v1.ScaffoldComponent.fab     max_size:64
 moumantai.v1.TopBarComponent.actions   max_count:8
 moumantai.v1.TopBarComponent.actions   max_size:64
 
-# Actions.
-moumantai.v1.ButtonComponent.variant max_size:32
-moumantai.v1.ChipComponent.variant   max_size:32
+# Actions. `emphasis` / `tone` / FAB `size` replaced the old `variant` string
+# (which is `reserved` in components.proto — an options key for it bound
+# nothing). Without a bound they generate as unbound `pb_callback_t`, i.e. the
+# panel never even decoded them. 32 matches the other free-form styling
+# strings; the ESP32 renderer's non-use of them is the documented M5c
+# single-style divergence in scripts/coverage-allowlist.yaml.
+moumantai.v1.ButtonComponent.emphasis max_size:32
+moumantai.v1.ButtonComponent.tone     max_size:32
+moumantai.v1.ChipComponent.tone       max_size:32
+moumantai.v1.FabComponent.size        max_size:32
 
 # Input.
 moumantai.v1.TextFieldComponent.label         max_size:64
@@ -222,9 +264,17 @@ moumantai.v1.Action.args submsg_callback:true
 # any action-bearing variant is encountered, giving the C decoder a chance
 # to install Action.cb_args before nanopb's body-decode of the variant
 # reaches the Action.args submsg. Without these, Action.cb_args's funcs are
-# wiped by the oneof union memset that precedes variant body decode. The
-# variants listed here are exactly the ones whose generated structs have
-# an `action` field (per shared/protocol/proto/moumantai/v1/components.proto).
+# wiped by the oneof union memset that precedes variant body decode.
+#
+# This list must cover EVERY variant whose generated struct carries an Action
+# (see components.proto) — a missing row is a silent args drop on the panel,
+# not a compile error. It once claimed to already be that list while omitting
+# icon / card / top_bar / modal. Whether the ESP32 renderer wires a tap for a
+# variant is a separate question: decodability is a wire concern, tappability
+# is a renderer concern, and the two have no reason to be in lockstep.
+moumantai.v1.ComponentDef.icon             submsg_callback:true
+moumantai.v1.ComponentDef.card             submsg_callback:true
+moumantai.v1.ComponentDef.top_bar          submsg_callback:true
 moumantai.v1.ComponentDef.button           submsg_callback:true
 moumantai.v1.ComponentDef.chip             submsg_callback:true
 moumantai.v1.ComponentDef.switch_toggle    submsg_callback:true
@@ -234,6 +284,7 @@ moumantai.v1.ComponentDef.tabs             submsg_callback:true
 moumantai.v1.ComponentDef.select           submsg_callback:true
 moumantai.v1.ComponentDef.date_time_input  submsg_callback:true
 moumantai.v1.ComponentDef.list_item        submsg_callback:true
+moumantai.v1.ComponentDef.modal            submsg_callback:true
 moumantai.v1.ComponentDef.fab              submsg_callback:true
 
 # Client → server invoke envelope.
@@ -244,6 +295,53 @@ moumantai.v1.InvokeToolMsg.client_request_id max_size:64
 # args.fields just before writing the InvokeToolMsg body. Mirrors the
 # decode-side change above — keeps round-tripping args symmetric.
 moumantai.v1.InvokeToolMsg.args submsg_callback:true
+
+moumantai.v1.Action.ask_agent max_size:256
+
+moumantai.v1.InvokeActionMsg.face_id           max_size:64
+moumantai.v1.InvokeActionMsg.action_id         max_size:64
+moumantai.v1.InvokeActionMsg.client_command_id max_size:64
+# App ids are kebab-case and short; 64 matches every other id field here and
+# keeps `app_id` a plain char array rather than a decode callback.
+moumantai.v1.InvokeActionMsg.app_id            max_size:64
+# inputs is a google.protobuf.Struct (was `bytes`). Submsg callback so the
+# ESP32 encoder can install struct_fields_encode_cb on inputs.fields just
+# before the InvokeActionMsg body is written — same shape as
+# InvokeToolMsg.args. Without it every tap's args are silently dropped.
+moumantai.v1.InvokeActionMsg.inputs            submsg_callback:true
+
+moumantai.v1.ResourceId.scope    max_size:64
+moumantai.v1.ResourceId.face_id  max_size:64
+moumantai.v1.ResourceId.device_id max_size:64
+
+# Typed projection payloads. `ChatSnapshot.entries` / `ChatDelta.entries` stay
+# CALLBACK-decoded for the same reason ChatWindowMsg.entries does: one
+# ChatWindowEntry carries a 1 KB text buffer, so a static max_count of even 16
+# would put ~23 KB inside the ServerMessage oneof union and bust the heap.
+# The parent submsg_callback is what makes that decodable: nanopb memsets the
+# `payload` oneof slot immediately before decoding the variant body, which
+# would wipe any pre-installed entries callback. `cb_chat` fires after the
+# memset and before the body — the only window to install it. Without these
+# two lines every projected chat window decodes to zero entries, silently.
+moumantai.v1.ProjectionSnapshot.chat submsg_callback:true
+moumantai.v1.ProjectionDelta.chat    submsg_callback:true
+# conversation_id: what a client stamps as ChatInput.origin_conversation_id on
+# input it queues offline. The panel's offline queue replays text only and
+# stamps no claim, so nothing reads it: it stays an unbound callback and nanopb
+# skips it. Deliberate — bind it (128, as above) the day the queue stamps one.
+# moumantai.v1.ChatSnapshot.conversation_id max_size:128
+
+moumantai.v1.UiActionResult.client_command_id max_size:64
+# status is the UiActionStatus enum — a plain varint, no buffer needed.
+moumantai.v1.UiActionResult.fields            max_count:16
+moumantai.v1.UiActionResult.fields            max_size:64
+# json_schema exists to build a missing-inputs modal, and the panel has no
+# form capture to fill one in (its notice names `fields` and points at chat).
+# FT_IGNORE drops the field from the generated struct, so nanopb skips it on
+# the wire instead of buffering 1 KB nothing reads.
+moumantai.v1.UiActionResult.json_schema       type:FT_IGNORE
+moumantai.v1.UiActionResult.error             max_size:256
+
 
 # google.protobuf.Value — used by FaceUpdateMsg.data and Action.args.
 # Value's `kind` oneof has two SUBMSG variants (struct_value, list_value)

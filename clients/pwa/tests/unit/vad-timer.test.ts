@@ -7,6 +7,18 @@ import {
   MAX_UTTERANCE_MS,
 } from '../../src/hooks/useVadTimer'
 
+describe('useVadTimer — Android-parity constants', () => {
+  // The behaviour tests below read these off the module, so on their own they
+  // would still pass with any value. Android parity is the contract (see
+  // `AudioConfig.kt`), so the numbers themselves are pinned here: a change has
+  // to be deliberate and cross-client.
+  it('matches the Android client, value for value', () => {
+    expect(VAD_VOICE_THRESHOLD).toBe(0.01) // ~-40 dBFS
+    expect(VAD_SILENCE_TIMEOUT_MS).toBe(1500)
+    expect(MAX_UTTERANCE_MS).toBe(30_000)
+  })
+})
+
 describe('useVadTimer — Android-parity silence/timeout', () => {
   beforeEach(() => {
     vi.useFakeTimers()

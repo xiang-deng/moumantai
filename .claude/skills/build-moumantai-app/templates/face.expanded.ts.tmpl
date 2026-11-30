@@ -1,38 +1,44 @@
-import { defineFace } from 'moumantai'
-import { scaffold, topBar, column } from 'moumantai/ui'
-// Patterns (from 'moumantai/ui') — same vocabulary as compact, often composed
-// differently:
-//   hero, kpi, emptyState, actionRow
-// import { kpi, emptyState } from 'moumantai/ui'
-import { resolve } from './__FACE_ID__.resolve.js'
-import { __FACE_ID_CAMEL__Body } from './__FACE_ID__.parts.js'
+import { defineFace } from '@moumantai/app'
+import { scaffold, topBar, column, chip, invokeTool } from '@moumantai/app/ui'
+import { resolve, __FACE_ID_CAMEL__Params, __FACE_ID_CAMEL__ViewToolDescription } from './__FACE_ID__.resolve.ts'
+import { __FACE_ID_CAMEL__Body } from './__FACE_ID__.parts.ts'
 
 /**
- * Expanded variant: phone / tablet / wide web.
+ * Expanded variant: phone / tablet / wide web / the 320dp panel.
  *
- * Information-dense IA: TopBar + denser body + actions. Same face id and
- * resolver as the compact variant; never duplicate the resolver. Compose
- * the same patterns (hero, kpi, emptyState, actionRow) but typically with
- * more children and a `topBar` for the face title.
+ * Information-dense IA: TopBar + denser body + actions. Same face `id`, same
+ * resolver and same params as the compact variant — never duplicate the
+ * resolver. Compose the same patterns (hero, kpi, emptyState, actionRow) but
+ * typically with more children and a `topBar` for the title.
  *
- * The framework owns body scrolling — DON'T write `column(scroll: true)`
- * on the face body. The renderer wraps body in a LazyColumn (phone) or
- * scrollable container (web) when body_kind is the default BodyKind.LIST.
- * (`body_kind` is the BodyKind enum from 'moumantai/ui', never a string.)
+ * The framework owns body scrolling — DON'T write `column(scroll: true)` on the
+ * face body. (`body_kind` is the BodyKind enum from '@moumantai/app/ui', never a
+ * string.)
+ *
+ * Registered in `index.ts` ALONGSIDE the compact variant; both are entries in
+ * `faces`. Drop either one and that size class falls back to the other's
+ * layout — the face still renders, just wrongly.
  */
 export default defineFace({
   id: '__FACE_ID__',
   label: '__FACE_LABEL__',
   kind: 'expanded',
   position: 0,
+  params: __FACE_ID_CAMEL__Params,
+  viewToolDescription: __FACE_ID_CAMEL__ViewToolDescription,
   resolve,
   components: [
     scaffold('root', { body: 'content', top_bar: 'top' }),
     topBar('top', '__APP_NAME__'),
     column('content', [
-      // TODO: same child ids as compact variant (often denser layout)
-      'placeholder',
+      // Primary action first — same component id as the compact variant.
+      'add_chip',
+      // The widget namespaces its own ids under `<instanceId>__`, so a body
+      // child authored as scope.id('total_value') is listed here as
+      // '__FACE_ID____total_value'.
+      '__FACE_ID____placeholder',
     ], { spacing: 16, padding: 16 }),
-    ...__FACE_ID_CAMEL__Body(),
+    chip('add_chip', 'Add __FACE_LABEL__', { action: invokeTool('__TOOL_NAME__'), tone: 'accent' }),
+    ...__FACE_ID_CAMEL__Body('__FACE_ID__', {}),
   ],
 })

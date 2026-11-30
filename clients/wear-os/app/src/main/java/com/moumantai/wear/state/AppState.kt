@@ -13,6 +13,17 @@ data class FaceState(
     val components: Map<String, ComponentDef> = emptyMap(),
     val data: Map<String, Any?> = emptyMap(),
     /**
+     * Build of the app row this face was rendered from — `FaceUpdateMsg.stamp`'s
+     * `generation`, echoed back as `InvokeActionMsg.app_build` so the server can
+     * refuse a tap aimed at a screen it has already replaced. Null until a
+     * stamped `FaceUpdateMsg` lands: absent means "no claim", which is NOT the
+     * same as claiming zero.
+     *
+     * Distinct from the chat projection's `stampByScope` — that stamp tracks the
+     * conversation resource, not the app row.
+     */
+    val appBuild: Long? = null,
+    /**
      * Per-face form scope. Inputs without an `action` write user-typed
      * values here on change. Survives `FaceUpdateMsg` broadcasts (server
      * never authors `$form`); cleared when the user navigates away from

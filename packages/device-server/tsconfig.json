@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.host.json",
+  "compilerOptions": { "rootDir": "src", "outDir": "lib" },
+  "include": ["src"],
+  "references": [
+    { "path": "../../shared/protocol" },
+    { "path": "../drafts" },
+    { "path": "../dsh" },
+    { "path": "../runtime" },
+    { "path": "../voice" }
+  ]
+}

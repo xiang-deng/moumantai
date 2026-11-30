@@ -1,0 +1,15 @@
+{
+  "appId": "spend-tracker",
+  "faces": [
+    {
+      "faceId": "summary",
+      "label": "Summary",
+      "position": 0
+    },
+    {
+      "faceId": "categories",
+      "label": "Categories",
+      "position": 1
+    }
+  ]
+}

@@ -1,22 +1,33 @@
-import { text, list, listItem, pathRef } from 'moumantai/ui'
-import type { ComponentDef } from 'moumantai/ui'
+import { defineWidget } from '@moumantai/app'
+import { text, list, listItem, pathRef } from '@moumantai/app/ui'
 
 /**
- * Shared body components for the __FACE_ID__ face — reused by both compact
- * (default) and expanded variants. Edit both `pathRef` paths here if the
- * resolver shape changes.
+ * Shared body components for the __FACE_ID__ face — reused by both the compact
+ * and expanded variants. Written as a `defineWidget` so every internal id is
+ * namespaced under `${instanceId}__`: the variant calls
+ * `...__FACE_ID_CAMEL__Body('__FACE_ID__', {})` and lists the child it wants in
+ * its own column as `'__FACE_ID____<local>'`.
+ *
+ * `defineWidget` validates the expansion: every id a component references
+ * (a list's item template, a listItem's `trailing_content`, …) must also be
+ * declared inside this same array, or the call throws at build time.
+ *
+ * Edit the `pathRef` paths here — and only here — when the resolver shape
+ * changes. `pathRef('/a/b')` reads the resolver output root; `pathRef('$.x')`
+ * reads the current list row.
  */
-export function __FACE_ID_CAMEL__Body(): ComponentDef[] {
-  return [
+export const __FACE_ID_CAMEL__Body = defineWidget<Record<string, never>>({
+  id: '__FACE_ID_CAMEL__Body',
+  build: (scope) => [
     // Example:
-    // text('total_label', 'Total Today', { typography: 'labelMedium' }),
-    // text('total_value', pathRef('/summary/total_calories'), { typography: 'displayLarge' }),
-    // list('recent_list', '/recent_meals', 'meal_row'),
-    // listItem('meal_row', pathRef('$.name'), {
+    // text(scope.id('total_label'), 'Total Today', { typography: 'labelMedium' }),
+    // text(scope.id('total_value'), pathRef('/summary/total_calories'), { typography: 'displayLarge' }),
+    // list(scope.id('recent_list'), '/recent_meals', scope.id('meal_row')),
+    // listItem(scope.id('meal_row'), pathRef('$.name'), {
     //   supporting: pathRef('$.meal_type'),
-    //   trailing_content: 'meal_calories',
+    //   trailing_content: scope.id('meal_calories'),
     // }),
-    // text('meal_calories', pathRef('$.calories')),
-    text('placeholder', 'TODO: author __FACE_ID__ body'),
-  ]
-}
+    // text(scope.id('meal_calories'), pathRef('$.calories')),
+    text(scope.id('placeholder'), 'TODO: author the __FACE_ID__ body'),
+  ],
+})

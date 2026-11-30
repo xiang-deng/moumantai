@@ -1,38 +1,15 @@
 /*
- * test_reconnect_backoff.c — host-side unit test for the pure
- * exponential-backoff delay helper used by the ESP32 transport.
+ * test_reconnect_backoff.c — host-side unit test for the exponential-backoff
+ * delay the ESP32 transport schedules reconnects on.
  *
- * Build & run without ESP-IDF:
- *
- *   cc test_reconnect_backoff.c -o test_reconnect_backoff
- *   ./test_reconnect_backoff
- *
- * The function body here is a byte-for-byte copy of
- * compute_reconnect_delay_ms() in transport.c. If you change one, change
- * the other AND the Python mirror (test_reconnect_backoff.py). They
- * should always produce identical output.
+ * Includes the shipping definition (`transport_tuning.h`) rather than a copy
+ * of it; run via `task esp32:test-host`.
  */
 
-#include <assert.h>
+#include "transport_tuning.h"
+
 #include <stdio.h>
 #include <stdint.h>
-
-/* Constants — mirror transport.c */
-#define MOUMANTAI_RECONNECT_BASE_MS 1000
-#define MOUMANTAI_RECONNECT_MAX_MS 30000
-#define MOUMANTAI_RECONNECT_SHIFT_CAP 5
-
-/* Pure function — copy of the definition in transport.c. Keep in sync. */
-static uint32_t compute_reconnect_delay_ms(int attempt, uint32_t jitter_rand) {
-    if (attempt < 0)
-        attempt = 0;
-    int shift = attempt > MOUMANTAI_RECONNECT_SHIFT_CAP ? MOUMANTAI_RECONNECT_SHIFT_CAP : attempt;
-    uint32_t delay_ms = (uint32_t)MOUMANTAI_RECONNECT_BASE_MS << shift;
-    if (delay_ms > MOUMANTAI_RECONNECT_MAX_MS)
-        delay_ms = MOUMANTAI_RECONNECT_MAX_MS;
-    uint32_t jitter = jitter_rand % (delay_ms / 2 + 1);
-    return delay_ms + jitter;
-}
 
 /* --------------------------------------------------------------------------
  * Tests

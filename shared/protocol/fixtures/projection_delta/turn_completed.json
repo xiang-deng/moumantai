@@ -1,0 +1,23 @@
+{
+  "stamp": {
+    "epoch": "1743120000000",
+    "generation": "3",
+    "revision": "15"
+  },
+  "resource": {
+    "kind": "PROJECTION_RESOURCE_KIND_CHAT",
+    "scope": "app:spend-tracker"
+  },
+  "chat": {
+    "entries": [
+      {
+        "id": "5f7b2c41-9911-4a02-8e5c-73aa0cd10005",
+        "seq": "44",
+        "role": "CHAT_ROLE_ASSISTANT",
+        "text": "Logged $12.40 for coffee.",
+        "createdAt": "2026-04-25T12:36:02Z"
+      }
+    ],
+    "turnStatus": "TURN_STATUS_COMPLETED"
+  }
+}

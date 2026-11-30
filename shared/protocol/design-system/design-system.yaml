@@ -15,7 +15,7 @@
 #                                         secondary / tertiary / error / warning)
 # components.<Name>.selected_treatment  — Chip-only; layered when `selected:` is bound
 #
-# Authors write intent fields via server/src/server/protocol/components/.
+# Authors write intent fields via the UI factories in packages/app-sdk/src/ui/.
 # The treatments table is framework-internal.
 #
 # alignments      — Box layout alignment vocabulary
@@ -237,7 +237,15 @@ layout:
     Card: { width: parent, height: wrap }
     CheckBox: { width: parent, height: wrap }
     Chip: { width: wrap, height: wrap }
-    Column: { width: parent, height: parent }
+    Column:
+      width: parent
+      height: parent
+      # Compact authoring hint: a glance is a glance. A compact body with more
+      # children than this scrolls on a watch, which is the one thing the size
+      # class exists to avoid. Enforced in
+      # packages/app-sdk/src/face-validation.ts (COMPACT_MAX_BODY_CHILDREN).
+      compact:
+        max_body_children: 6
     DateTimeInput: { width: parent, height: wrap }
     Divider: { width: parent, height: fixed }
     Fab: { width: wrap, height: wrap }
@@ -247,7 +255,8 @@ layout:
     ListItem: { width: parent, height: wrap }
     Modal: { width: parent, height: parent }
     # Compact authoring hint: warn at face load if `size` exceeds max_circular_size_dp
-    # (chin clearance on watch/IoT). See server/src/server/agent/define-face.ts.
+    # (chin clearance on watch/IoT). Enforced in
+    # packages/app-sdk/src/face-validation.ts (COMPACT_MAX_RING_SIZE_DP).
     ProgressRing:
       width: wrap
       height: wrap

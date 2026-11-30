@@ -1,0 +1,17 @@
+{
+  "name": "@moumantai-apps/test-app",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "moumantai": {
+    "id": "test-app",
+    "displayName": "Test App",
+    "description": "Synthetic app for framework tests; not a plugin.",
+    "icon": "science",
+    "color": "#607D8B",
+    "entry": "./index.ts",
+    "capabilities": [],
+    "sdk": "^0.2.0",
+    "settingsVersion": 0
+  }
+}

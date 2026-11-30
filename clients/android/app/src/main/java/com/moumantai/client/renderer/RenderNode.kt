@@ -63,7 +63,7 @@ fun RenderNode(
     surfaceId: String,
     itemScope: Map<String, Any?>? = null,
     itemScopePath: String? = null,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
     parent: RenderParent = RenderParent.ROOT,
 ) {
     val def = components[componentId] ?: return
@@ -156,7 +156,7 @@ internal fun dispatchComponent(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
     parent: RenderParent,
 ) {
     when {

@@ -20,7 +20,9 @@ import kotlin.Suppress
  * ---------------------------------------------------------------------------
  * Errors
  * ---------------------------------------------------------------------------
- * Defined protocol error codes. Every code has a matching close code in `CloseCode`.
+ * Defined protocol error codes. UNKNOWN_SESSION through FRAME_TOO_LARGE mirror
+ * a `CloseCode` of the same name; SESSION_BUSY and STALE_CONVERSATION have
+ * none. A refusal with no specific code is UNSPECIFIED.
  */
 public enum class ProtocolErrorCode(
   override val `value`: Int,
@@ -28,6 +30,7 @@ public enum class ProtocolErrorCode(
   PROTOCOL_ERROR_CODE_UNSPECIFIED(0),
   /**
    * Client sent a non-hello frame for a sessionId the server doesn't know.
+   * Not emitted by this host: every hello opens a fresh session.
    */
   PROTOCOL_ERROR_CODE_UNKNOWN_SESSION(1),
   /**
@@ -44,6 +47,7 @@ public enum class ProtocolErrorCode(
   PROTOCOL_ERROR_CODE_RATE_LIMITED(4),
   /**
    * Server is currently processing the maximum queued turns for this session.
+   * Not emitted by this host.
    */
   PROTOCOL_ERROR_CODE_SESSION_BUSY(5),
   /**

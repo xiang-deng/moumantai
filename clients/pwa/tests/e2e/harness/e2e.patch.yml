@@ -1,0 +1,31 @@
+# E2E overlay for the composed `moumantai-test` profile.
+#
+# Applied last, so it patches the kernel and host bundle layers. The content is
+# a copy of `testOverlay()` in `packages/test-support/src/boot.ts` — the Python
+# harness cannot import a TypeScript package, and duplicating twelve lines of
+# YAML is a better trade than a build step in the middle of the harness. If that
+# function changes, change this file with it.
+#
+# What is NOT patched here, on purpose:
+#   * `mmt-device-server.pairingRequired` — the E2E pairs for real, so the
+#     shipped default stands (closed). It is no longer a row config key at all:
+#     it is the `moumantai-device-server` settings namespace's schema default,
+#     and turning it off means writing `$DSH_HOME/settings.yaml` before boot.
+#   * `mmt-web.port` — `MOUMANTAI_PORT` is exported by `with_server.py`.
+#   * `mmt-admin-web.port` — stays ephemeral; the CLI finds it through
+#     `$DSH_HOME/moumantai/admin.json`.
+
+- insert:
+    - id: mmt-test-llm
+      name: '@moumantai/dsh-test-llm'
+      config:
+        provider: mock
+        # The one reply the scripted adapter serves for every turn. An
+        # out-of-process E2E can only script through config, so the assertion
+        # is on this exact string appearing in the chat transcript. ASCII only:
+        # it crosses a YAML file, cmd.exe, protobuf and the DOM.
+        reply: 'Logged it, your spending is up to date.'
+- id: agent-default-model
+  config:
+    provider: mock
+    model: mock

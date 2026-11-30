@@ -1,0 +1,34 @@
+{
+  "name": "@moumantai/app-tools",
+  "description": "Build, validate, and stage a Moumantai mini-app package into a hash-addressed esbuild artifact.",
+  "version": "0.2.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "node ../../scripts/clean-lib.mjs .",
+    "prepack": "npm run clean && npm run build"
+  },
+  "dependencies": {
+    "@moumantai/app": "0.2.0",
+    "esbuild": "^0.25.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^4.0.18"
+  }
+}

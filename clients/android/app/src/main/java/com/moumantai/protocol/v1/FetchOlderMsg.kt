@@ -50,9 +50,8 @@ public class FetchOlderMsg(
   public val scope: String = "",
   /**
    * Exclusive cursor: return entries with seq < before_seq, ordered ascending.
-   * Set to the oldest seq currently held locally; 0 means "from newest"
-   * (effectively last `limit` entries — same as ChatWindowMsg without seq
-   * gating).
+   * Set to the oldest seq currently held locally; 0 (or less) means the
+   * newest page — the last `limit` entries.
    */
   @field:WireField(
     tag = 2,
@@ -63,7 +62,7 @@ public class FetchOlderMsg(
   )
   public val before_seq: Long = 0L,
   /**
-   * Page size. Server clamps to a sane max (e.g., 200). Default 50 if 0.
+   * Page size. Server clamps to 200. Default 50 if 0.
    */
   @field:WireField(
     tag = 3,
@@ -73,7 +72,8 @@ public class FetchOlderMsg(
   )
   public val limit: Int = 0,
   /**
-   * Thread kind. Unset == CHAT.
+   * Ignored by this host: a dev thread's history is fetched by naming the
+   * thread's `edit:<draftId>` scope.
    */
   @field:WireField(
     tag = 4,

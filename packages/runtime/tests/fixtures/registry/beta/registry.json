@@ -1,0 +1,19 @@
+{
+  "name": "beta",
+  "version": "2",
+  "apps": [
+    {
+      "id": "shared",
+      "version": "0.3.0",
+      "repo": "https://github.com/beta-org/beta-apps",
+      "ref": "v0.3.0",
+      "subdir": "apps/shared",
+      "description": "The same id, curated from another repository"
+    },
+    {
+      "id": "weather",
+      "version": "0.1.0",
+      "description": "Forecast, at the repository root"
+    }
+  ]
+}

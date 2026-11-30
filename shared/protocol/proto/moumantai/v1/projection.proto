@@ -1,0 +1,171 @@
+// Projection frames — the stamped snapshot / delta channel — plus the
+// UI-action invoke envelope and its typed result.
+//
+// A resource is addressed by `ResourceId`; the server publishes a
+// `ProjectionSnapshot` (authoritative, self-contained) or a
+// `ProjectionDelta` (apply-on-top, valid only at `revision + 1`). Payloads
+// are TYPED per resource kind — a `oneof payload` whose case must agree with
+// `ResourceId.kind`. Other kinds already have their own stamped messages
+// (`AppListMsg`, `FaceUpdateMsg`, `VoiceState`).
+
+syntax = "proto3";
+
+package moumantai.v1;
+
+import "google/protobuf/struct.proto";
+import "moumantai/v1/chat.proto";
+import "moumantai/v1/enums.proto";
+import "moumantai/v1/stamp.proto";
+
+option java_package = "com.moumantai.protocol.v1";
+
+// Which projected resource a snapshot / delta is about.
+enum ProjectionResourceKind {
+  PROJECTION_RESOURCE_KIND_UNSPECIFIED = 0;
+  PROJECTION_RESOURCE_KIND_CATALOG = 1;
+  PROJECTION_RESOURCE_KIND_CHAT = 2;
+  PROJECTION_RESOURCE_KIND_AGENT = 3;
+  PROJECTION_RESOURCE_KIND_FACE = 4;
+  PROJECTION_RESOURCE_KIND_VOICE = 5;
+  PROJECTION_RESOURCE_KIND_DRAFTS = 6;
+}
+
+// Address of one projected resource.
+message ResourceId {
+  // Resource kind — selects which `payload` case is legal.
+  ProjectionResourceKind kind = 1;
+  // 'home' or 'app:<app_id>'.
+  string scope = 2;
+  // Set only for FACE resources.
+  optional string face_id = 3;
+  // Set only when the resolution is device-scoped (per-device view params).
+  optional string device_id = 4;
+}
+
+// Client → server: resend the authoritative snapshot for `resource`. Sent
+// after a stamp gap, or when a client first mounts the resource.
+message ProjectionSnapshotRequest {
+  ResourceId resource = 1;
+}
+
+// Authoritative chat window for one scope. Replaces the client's log
+// wholesale.
+message ChatSnapshot {
+  // The visible window, oldest first.
+  repeated ChatWindowEntry entries = 1;
+  // Session-log seq the fold consumed through; -1 for an empty log.
+  int64 through_seq = 2;
+  // True when older entries exist before `entries[0]` (drives "load earlier").
+  bool has_more = 3;
+  // Turn lifecycle of the scope's agent at publish time. Server state, so a
+  // second device that never sent the prompt still renders "thinking".
+  // UNSPECIFIED for a log no turn has run in (a fresh or reset conversation):
+  // idle, not "thinking".
+  TurnStatus turn_status = 4;
+  // The scope's current conversation; empty until the scope's first turn binds
+  // one. Clients stamp it as `ChatInput.origin_conversation_id` on input they
+  // queue offline. Only a snapshot carries it: the conversation changes only
+  // when the scope rebinds, and a rebind always publishes a snapshot.
+  string conversation_id = 5;
+}
+
+// The chat window at `revision + 1`. Carries the whole window, not a splice:
+// the client replaces its window with `entries`, keeping only rows older than
+// the window's first seq that it paged in with FetchOlder, and its own
+// unconfirmed sends. A stamp gap makes the client re-request a `ChatSnapshot`.
+message ChatDelta {
+  // The new visible window, oldest first.
+  repeated ChatWindowEntry entries = 1;
+  // Turn lifecycle of the scope's agent at publish time. Same field number as
+  // `ChatSnapshot.turn_status` so the two payloads read alike.
+  TurnStatus turn_status = 4;
+}
+
+// Server → client authoritative state of one resource.
+message ProjectionSnapshot {
+  // Was `bytes payload` (JSON). Replaced by the typed `payload` oneof below.
+  reserved 3;
+
+  Stamp stamp = 1;
+  ResourceId resource = 2;
+  // Typed payload; the case must match `resource.kind`.
+  oneof payload {
+    ChatSnapshot chat = 10;
+  }
+}
+
+// Server → client incremental update, valid only at `stamp.revision + 1`.
+message ProjectionDelta {
+  // Was `bytes payload` (JSON). Replaced by the typed `payload` oneof below.
+  reserved 3;
+
+  Stamp stamp = 1;
+  ResourceId resource = 2;
+  // Typed payload; the case must match `resource.kind`.
+  oneof payload {
+    ChatDelta chat = 10;
+  }
+}
+
+// Client → server: a user tapped an interactive component.
+//
+// A tap states BOTH halves of what the user was looking at: which app
+// (`app_id`) and which build of it (`app_build`). Neither used to be here.
+// `action_id` and `face_id` are unique only within one app, so the server had
+// to recover the app from the connection's current view scope — which another
+// actor (Home's `navigate` tool) can change while a tap is in flight, and which
+// a client cannot see. An identifier that crosses the wire either is globally
+// unique or travels with the scope that makes it so.
+message InvokeActionMsg {
+  // Was `bytes inputs` (JSON). Replaced by `Struct inputs = 7`.
+  reserved 4;
+
+  // DEPRECATED — superseded by `app_build`. A per-process counter, so it reset
+  // to 1 on every host restart and two different apps both sat at 1; three of
+  // the four clients never set it at all, and `0 = don't care` meant omitting
+  // it was indistinguishable from opting out, which silently disabled the
+  // staleness check. Ignored by the server. The field stays on the wire
+  // (additive-only) so an older client keeps parsing.
+  uint64 app_generation = 1 [deprecated = true];
+  // Face the tapped component lives on.
+  string face_id = 2;
+  // Component id of the tapped component (the tap identity). A tool name is
+  // still accepted for clients that have not moved to component ids.
+  string action_id = 3;
+  // Client-generated id — the unit of retry, dedup and escalation blocking.
+  string client_command_id = 5;
+  // The user chose "ask the agent" instead of filling the modal.
+  optional bool ask = 6;
+  // Resolved inputs, already substituted client-side. Same free-form shape as
+  // `Action.args`.
+  google.protobuf.Struct inputs = 7;
+  // App the client believed it was acting in: `<appId>`, never a scope string.
+  // Empty means "use whatever the connection is viewing" — the old behaviour,
+  // for a client that has not been updated.
+  string app_id = 8;
+  // Which build of that app the tapped screen was rendered from: a content
+  // hash of the app's row config, so it is stable across restarts and across
+  // hosts, and two apps can never collide. Compared for EQUALITY only — a
+  // mismatch means the UI is stale, not older or newer. Absent means the
+  // client is not making a claim; the server decides whether to require one.
+  optional uint64 app_build = 9;
+}
+
+// Server → client outcome of one `InvokeActionMsg`.
+message UiActionResult {
+  // Was `string status`. Replaced by the closed `UiActionStatus status = 6`.
+  reserved 2;
+
+  // Echoes `InvokeActionMsg.client_command_id`.
+  string client_command_id = 1;
+  // Required parameters the tap did not carry, in schema order. Set only when
+  // `status == UI_ACTION_STATUS_MISSING_INPUTS`.
+  repeated string fields = 3;
+  // JSON Schema of the tool's parameters, so the client can build a modal
+  // without a round trip. Set only with MISSING_INPUTS.
+  optional string json_schema = 4;
+  // Human-readable failure text. Set only with ERROR.
+  optional string error = 5;
+  // How the tap ended.
+  UiActionStatus status = 6;
+}

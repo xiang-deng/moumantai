@@ -1,0 +1,6 @@
+{
+  "resource": {
+    "kind": "PROJECTION_RESOURCE_KIND_CHAT",
+    "scope": "home"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "@moumantai-apps/__APP_ID__",
+  "version": "0.1.0",
+  "description": "__APP_DESC__",
+  "license": "MIT",
+  "type": "module",
+  "moumantai": {
+    "id": "__APP_ID__",
+    "displayName": "__APP_NAME__",
+    "description": "__APP_DESC__",
+    "icon": "__ICON__",
+    "color": "__COLOR__",
+    "entry": "./index.ts",
+    "capabilities": [],
+    "sdk": "^0.2.0",
+    "settingsVersion": 0
+  },
+  "scripts": {
+    "migrate-gen": "moumantai app migrate-gen ."
+  },
+  "dependencies": {
+    "@moumantai/app": "^0.2.0",
+    "drizzle-orm": "^0.45.2",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.10",
+    "typescript": "^5.6.0"
+  }
+}

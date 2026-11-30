@@ -1,24 +1,38 @@
-import { defineTool } from 'moumantai'
+import { z } from 'zod'
+import { defineTool } from '@moumantai/app'
 // import { eq, desc, sum, count } from 'drizzle-orm'
-// import { __TABLE__ } from '../schema.js'
+// import { __TABLE__ } from '../schema.ts'
 
 export default defineTool({
-  name: '__TOOL_NAME__',            // snake_case, verb-first (e.g. add_meal)
+  name: '__TOOL_NAME__',            // snake_case, verb-first (e.g. add_meal). Never the reserved `view_` prefix.
   description: '__TOOL_DESCRIPTION__',
-  parameters: {
-    // ONLY 'string' | 'number' | 'boolean' allowed.
-    // For structured inputs, use a JSON string and JSON.parse inside execute.
-    // Example:
-    // name:      { type: 'string', required: true, description: 'Meal name' },
-    // calories:  { type: 'number', required: true },
-    // meal_type: { type: 'string', required: true, description: "'breakfast'|'lunch'|'dinner'|'snack'" },
-  },
-  execute: async ({ params, db }) => {
-    // Every params read needs an `as` cast.
-    // const name = params.name as string
-    // const calories = params.calories as number
-    // const rows = db.insert(__TABLE__).values({ ... }).returning().all()
+  // Defaults to { model: true, ui: 'forbidden' }. A tool a face taps needs
+  // `ui: 'direct'`; `ui: 'agent'` routes the tap through the agent instead.
+  invocation: { model: true, ui: 'forbidden' },
+  // The input contract is a Zod schema — the model reads the `.describe()`
+  // strings, and the client builds its missing-inputs modal from the same
+  // schema. Structured inputs are real objects/arrays; no JSON-in-a-string.
+  input: z.object({
+    // name: z.string().describe('Meal name'),
+    // calories: z.number().int().positive().describe('Calories in kcal'),
+    // meal_type: z.enum(['breakfast', 'lunch', 'dinner', 'snack']).describe('Which meal'),
+    // note: z.string().optional().describe('Free-text note'),
+  }),
+  // `ctx` first (the app's whole I/O surface: ctx.db, ctx.kv, ctx.context,
+  // ctx.setContext, ctx.scope, ctx.originDeviceId, and — when granted —
+  // ctx.http / ctx.cacheAsset / ctx.secrets), the Zod-parsed args second.
+  // `args` is already typed and validated: no `as` casts.
+  execute: async (ctx, args) => {
+    void ctx
+    void args
+    // const rows = ctx.db.insert(__TABLE__).values({ name: args.name }).returning().all()
     // return { result: { success: true, id: rows[0]!.id } }
+    //
+    // Failure is a value, not a throw. `result` is REQUIRED on every return —
+    // an `{ error }`-only object does not typecheck (ToolResult.result):
+    //   return { result: null, error: 'no meal with that id' }
+    // Ask the caller for more:
+    //   return { result: null, missing: { fields: ['calories'], provided: args } }
     return { result: { todo: '__TOOL_NAME__' } }
   },
 })

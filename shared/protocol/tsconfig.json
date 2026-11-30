@@ -1,8 +1,14 @@
 {
-  "extends": "../../tsconfig.base.json",
+  "extends": "../../tsconfig.host.json",
   "compilerOptions": {
-    "noEmit": true,
-    "lib": ["ES2020", "DOM"]
+    "lib": ["ES2022", "DOM"],
+    "types": [],
+    "rootDir": ".",
+    "outDir": "lib",
+    // `rootDir` is the package root, so the default build-info path lands
+    // INSIDE `outDir` and ships in the tarball (`files: ["lib"]`). Every
+    // `packages/*` project gets this for free because its `rootDir` is `src`.
+    "tsBuildInfoFile": "./tsconfig.tsbuildinfo"
   },
   "include": ["src", "design-system/generated"]
 }

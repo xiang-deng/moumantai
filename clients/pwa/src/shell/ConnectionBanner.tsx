@@ -50,7 +50,7 @@ export function ConnectionBanner({ onOpenSettings, onRetryPairing }: ConnectionB
           <span className={styles.detail}>
             {pairingExhausted
               ? 'Still not approved. Approve it on the server, then tap Retry.'
-              : `On the server run: task server:cli -- device approve ${pairingCode ?? '<code>'}`}
+              : `On the host run: moumantai device approve ${pairingCode ?? '<code>'}`}
           </span>
         </div>
         {pairingExhausted && onRetryPairing && (

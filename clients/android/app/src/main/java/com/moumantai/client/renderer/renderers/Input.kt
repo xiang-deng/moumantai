@@ -100,7 +100,7 @@ fun CheckBoxRenderer(
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val label = resolveDynamic(c.label, data, itemScope)
     val checked = resolveDynamic(c.checked, data, itemScope)
@@ -108,7 +108,7 @@ fun CheckBoxRenderer(
     // With `action`: fire on toggle (settings-style UX). Without: write to
     // /$form/<id> (form-style UX, accumulates until a submit fires).
     val onToggle: (Boolean) -> Unit = if (c.action != null) {
-        { dispatch(c.action, itemScope) }
+        { dispatch(componentId, c.action, itemScope) }
     } else {
         { setForm(componentId, it) }
     }
@@ -141,13 +141,13 @@ fun SwitchRenderer(
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val label = resolveDynamic(c.label, data, itemScope)
     val checked = resolveDynamic(c.checked, data, itemScope)
     val setForm = LocalFormSetter.current
     val onToggle: (Boolean) -> Unit = if (c.action != null) {
-        { dispatch(c.action, itemScope) }
+        { dispatch(componentId, c.action, itemScope) }
     } else {
         { setForm(componentId, it) }
     }
@@ -182,7 +182,7 @@ fun SliderRenderer(
     parent: RenderParent,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val value = resolveDynamic(c.value_, data, itemScope).toFloat()
     val min = (c.min ?: 0.0).toFloat()
@@ -218,7 +218,7 @@ fun SliderRenderer(
             onValueChangeFinished = {
                 // Commit on release: form-mode → `/$form/<id>`; action-mode → dispatch.
                 if (c.action != null) {
-                    dispatch(c.action, itemScope)
+                    dispatch(componentId, c.action, itemScope)
                 } else {
                     setForm(componentId, sliderValue.toDouble())
                 }
@@ -236,7 +236,7 @@ fun SliderRenderer(
 
 @Composable
 fun TabsRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: TabsComponent,
     parent: RenderParent,
     components: Map<String, ComponentDef>,
@@ -244,7 +244,7 @@ fun TabsRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val tabLabels = c.tab_labels
     val tabContent = c.tab_content
@@ -263,7 +263,7 @@ fun TabsRenderer(
                     selected = index == selectedIndex,
                     onClick = {
                         selectedIndex = index
-                        dispatch(c.action, itemScope)
+                        dispatch(componentId, c.action, itemScope)
                     },
                     text = { Text(text = label) },
                 )
@@ -293,13 +293,13 @@ fun TabsRenderer(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SelectRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: SelectComponent,
     parent: RenderParent,
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val label = c.label ?: ""
     val value = resolveDynamic(c.value_, data, itemScope) ?: ""
@@ -348,7 +348,7 @@ fun SelectRenderer(
                     text = { Text(text = optLabel) },
                     onClick = {
                         expanded = false
-                        dispatch(c.action, itemScope)
+                        dispatch(componentId, c.action, itemScope)
                     },
                 )
             }
@@ -362,12 +362,12 @@ fun SelectRenderer(
 
 @Composable
 fun DateTimeInputRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: DateTimeInputComponent,
     parent: RenderParent,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val label = c.label ?: ""
     val value = resolveDynamic(c.value_, data, itemScope) ?: ""
@@ -383,7 +383,7 @@ fun DateTimeInputRenderer(
     LaunchedEffect(interactionSource) {
         interactionSource.interactions.collect { i ->
             if (i is PressInteraction.Release) {
-                c.action?.let { dispatch(it, itemScope) }
+                c.action?.let { dispatch(componentId, it, itemScope) }
             }
         }
     }

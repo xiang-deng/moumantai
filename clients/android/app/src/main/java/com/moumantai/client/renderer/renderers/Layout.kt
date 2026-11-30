@@ -53,7 +53,7 @@ fun ColumnRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val spacing = c.spacing ?: defaultGroupSpacing().value.toInt()
     val children = c.children
@@ -131,7 +131,7 @@ fun RowRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val spacing = c.spacing ?: defaultRowSpacing().value.toInt()
     val horizontalArrangement = mapHorizontalArrangement(c.horizontal_arrangement, spacing)
@@ -191,7 +191,7 @@ fun RowRenderer(
 
 @Composable
 fun CardRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: CardComponent,
     parent: RenderParent,
     components: Map<String, ComponentDef>,
@@ -199,7 +199,7 @@ fun CardRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val spec = DesignSystemTreatments.resolveCard(c.emphasis, c.tone)
     val children = c.children
@@ -217,7 +217,7 @@ fun CardRenderer(
         childVariant = null,
     ).let { mod ->
         if (c.action != null) {
-            mod.clickable { dispatch(c.action, itemScope) }
+            mod.clickable { dispatch(componentId, c.action, itemScope) }
         } else {
             mod
         }
@@ -294,7 +294,7 @@ fun BoxRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val contentAlignment = parseAlignment(c.content_alignment ?: DesignSystem.Alignments.default)
     val children = c.children

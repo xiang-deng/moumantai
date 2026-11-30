@@ -1,0 +1,39 @@
+{
+  "name": "@moumantai/sdui-web",
+  "description": "Shared Material 3 Expressive SDUI web renderer and dynamic palette runtime for Moumantai web surfaces (PWA and DSH Companion).",
+  "version": "0.2.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./styles/m3-tokens.css": "./styles/m3-tokens.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "styles",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "node ../../scripts/clean-lib.mjs .",
+    "prepack": "npm run clean && npm run build"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0"
+  },
+  "dependencies": {
+    "@material/material-color-utilities": "^0.4.0",
+    "@moumantai/protocol": "0.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0",
+    "react": "^18.3.1",
+    "typescript": "^5.6.0"
+  }
+}

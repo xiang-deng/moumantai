@@ -1,0 +1,5 @@
+{
+  "clientCommandId": "c8f1c4d0-6a4a-4d9e-b1a4-2e4b7c9d0005",
+  "error": "the ledger is closed",
+  "status": "UI_ACTION_STATUS_ERROR"
+}

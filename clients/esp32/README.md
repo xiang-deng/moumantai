@@ -2,7 +2,10 @@
 
 ESP-IDF + LVGL client for the [CrowPanel Advance 3.5" HMI](https://www.elecrow.com/pub/wiki/CrowPanel_Advance_3.5-HMI_ESP32_AI_Display.html) (ESP32-S3).
 
-Connects to the Moumantai server over WiFi/WebSocket and renders server-driven UI faces on the 3.5-inch touch panel.
+Connects to the Moumantai host over WiFi/WebSocket and renders host-driven UI faces on the 3.5-inch touch panel.
+
+> [!TIP]
+> **Debug framebuffer screenshots:** Enable `CONFIG_MMT_DEBUG_SCREENSHOT=y` via `idf.py menuconfig` (auto-enables `LV_USE_SNAPSHOT`) to expose a local HTTP screenshot server on port `8080`, then capture pixel-perfect `320×480` PNGs with `task esp32:screenshot IP=<board-ip>`. Keep disabled on untrusted networks.
 
 ## Hardware
 
@@ -81,22 +84,23 @@ task esp32:build
 task esp32:flash
 ```
 
-In another terminal, run the server (the ESP32 connects to it over your LAN):
+In another terminal, run the host (the ESP32 connects to it over your LAN):
 
 ```bash
-task server:dev    # binds ws://0.0.0.0:3000
+npx moumantai start    # the device socket binds ws://0.0.0.0:3000 (MOUMANTAI_PORT)
 ```
 
-### Configuring WiFi and server URI on first boot
+### Configuring WiFi and the host URI on first boot
 
-WiFi credentials and the server URI are **not** baked into the firmware — every
+WiFi credentials and the host URI are **not** baked into the firmware — every
 build ships an empty NVS partition, so the same `.bin` is safe to share. Set them
 **on the device**, on the ConfigScreen (tile 0, the leftmost tile):
 
 1. Boot — the device lands on the ConfigScreen with a red "Disconnected" status.
 2. Enter **Server URI** — `ws://<your-LAN-ip>:3000` (your machine's LAN IP, not
-   `localhost`; find it with `ipconfig` / `ip addr` / `ipconfig getifaddr en0`),
-   then **WiFi SSID** (2.4 GHz only) and **WiFi Password** (tap **Show** to verify).
+   `localhost`; find it with `ipconfig` / `ip addr` / `ipconfig getifaddr en0`).
+   It is the host origin, not a path. Then **WiFi SSID** (2.4 GHz only) and
+   **WiFi Password** (tap **Show** to verify).
 3. Tap **Save & Reconnect** — values persist to NVS and the device connects; the
    status dot turns green once connected and paired (see [Pairing](#pairing)).
 
@@ -106,16 +110,17 @@ can reconfigure without a flash tool.
 
 ### Pairing
 
-Pairing is on by default — the server only accepts allowlisted devices. After
-**Save & Reconnect**, the panel shows a **pairing code**. Approve it from the
-checkout:
+Pairing is on by default — the host only accepts allowlisted devices. After
+**Save & Reconnect**, the panel shows a **pairing code**. Pairing is two commands
+against the running host:
 
 ```bash
-task server:cli -- device approve <code>   # <code> is shown on the panel
+npx moumantai device pair              # opens a 5-minute enrollment window (--minutes N)
+npx moumantai device approve <code>    # the 4-character code shown on the panel
 ```
 
-Or open a timed enrollment window with `task server:cli -- device pair`, then type
-`approve <code>` at its prompt. See the root [Quick start](../../README.md#quick-start).
+Native clients send no `Origin` header, so the device socket's browser-origin
+check does not apply to them. See the root [Quick start](../../README.md#quick-start).
 
 ## Project Structure
 
@@ -156,27 +161,27 @@ clients/esp32/
 
 All pin definitions are in `components/board/include/board_config.h`.
 
-| Function | GPIO |
-|----------|------|
-| SPI SCLK | 42 |
-| SPI MOSI | 39 |
-| LCD DC | 41 |
-| LCD CS | 40 |
-| LCD RST | 2 |
-| LCD Backlight | 38 |
-| I2C SDA (touch) | 15 |
-| I2C SCL (touch) | 16 |
-| Touch INT | 47 |
-| Touch RST | 48 |
+| Function        | GPIO |
+| --------------- | ---- |
+| SPI SCLK        | 42   |
+| SPI MOSI        | 39   |
+| LCD DC          | 41   |
+| LCD CS          | 40   |
+| LCD RST         | 2    |
+| LCD Backlight   | 38   |
+| I2C SDA (touch) | 15   |
+| I2C SCL (touch) | 16   |
+| Touch INT       | 47   |
+| Touch RST       | 48   |
 
 ## Troubleshooting
 
-| Symptom | Likely cause / fix |
-|---|---|
-| Display blank | Check backlight (IO38); verify SPI pins in `board_config.h`; `task esp32:monitor` for init logs. |
-| Colors wrong | ILI9488 needs `BSP_LCD_COLOR_INVERT=true` (already set); if red/blue are still swapped on your board revision, toggle it in `board_config.h`. |
-| Display rotated | Adjust `BSP_LCD_SWAP_XY` / `BSP_LCD_MIRROR_X` / `BSP_LCD_MIRROR_Y` in `board_config.h`. |
-| Touch dead | GT911 may be on the alternate I2C address (`0x5D` ↔ `0x14`); check serial logs for I2C errors; try INT = -1 (`GPIO_NUM_NC`) for polling mode. |
-| WiFi won't connect | Re-enter SSID/password on the ConfigScreen (tile 0); `task esp32:monitor` shows retries; must be 2.4 GHz (no 5 GHz). |
-| WebSocket fails | Verify the server URI on the ConfigScreen; ESP32 + host on the same LAN; server running (`task server:dev`). |
-| COM port missing | Install [Espressif USB drivers](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/get-started/establish-serial-connection.html). |
+| Symptom            | Likely cause / fix                                                                                                                            |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Display blank      | Check backlight (IO38); verify SPI pins in `board_config.h`; `task esp32:monitor` for init logs.                                              |
+| Colors wrong       | ILI9488 needs `BSP_LCD_COLOR_INVERT=true` (already set); if red/blue are still swapped on your board revision, toggle it in `board_config.h`. |
+| Display rotated    | Adjust `BSP_LCD_SWAP_XY` / `BSP_LCD_MIRROR_X` / `BSP_LCD_MIRROR_Y` in `board_config.h`.                                                       |
+| Touch dead         | GT911 may be on the alternate I2C address (`0x5D` ↔ `0x14`); check serial logs for I2C errors; try INT = -1 (`GPIO_NUM_NC`) for polling mode. |
+| WiFi won't connect | Re-enter SSID/password on the ConfigScreen (tile 0); `task esp32:monitor` shows retries; must be 2.4 GHz (no 5 GHz).                          |
+| WebSocket fails    | Verify the host URI on the ConfigScreen; ESP32 + host on the same LAN; host running (`npx moumantai start`).                                  |
+| COM port missing   | Install [Espressif USB drivers](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/get-started/establish-serial-connection.html).  |

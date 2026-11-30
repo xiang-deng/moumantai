@@ -49,8 +49,9 @@ public class ChatInput(
   )
   public val scope: String = "",
   /**
-   * User text (UTF-8, soft-capped per server config). May be empty when
-   * image_data is set (caption-less image send).
+   * User text (UTF-8). No per-message cap beyond the socket's inbound frame
+   * limit. May be empty only when image_data is set (caption-less image
+   * send); blank text with no image is refused.
    */
   @field:WireField(
     tag = 2,
@@ -71,8 +72,13 @@ public class ChatInput(
   public val client_msg_id: String? = null,
   /**
    * Conversation id snapshot taken at enqueue time (offline-queue path only).
-   * When set AND non-matching to the server's current active conversation
-   * for `scope`, the server rejects with `error.code = STALE_CONVERSATION`.
+   *
+   * Enforced (T7.9). When set AND non-matching to the server's current active
+   * conversation for `scope`, the server rejects with
+   * `error.code = STALE_CONVERSATION` before spending a turn. Absent or empty
+   * is "no claim" and always proceeds. A scope whose conversation has not been
+   * bound yet has nothing to mismatch, so a claim against a freshly booted
+   * host is accepted rather than refused.
    */
   @field:WireField(
     tag = 4,

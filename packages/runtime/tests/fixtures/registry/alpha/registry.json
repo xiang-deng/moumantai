@@ -1,0 +1,31 @@
+{
+  "name": "alpha",
+  "version": "2",
+  "note": "An unknown top-level key: the shipped catalog carries one, so parsing must tolerate it.",
+  "apps": [
+    {
+      "id": "notes",
+      "package": "@alpha/notes",
+      "version": "0.1.0",
+      "subdir": "packages/notes",
+      "description": "Jot things down",
+      "capabilities": [],
+      "sdk": "^0.2.0"
+    },
+    {
+      "id": "shared",
+      "package": "@alpha/shared",
+      "version": "0.2.0",
+      "subdir": "packages/shared",
+      "description": "Catalogued in both fixtures, on purpose",
+      "sdk": "^0.2.0"
+    },
+    {
+      "id": "from-the-future",
+      "version": "9.0.0",
+      "subdir": "packages/future",
+      "description": "Needs an SDK this host does not ship",
+      "sdk": "^99.0.0"
+    }
+  ]
+}

@@ -9,11 +9,20 @@
 # (gitignored). Copy .mise.local.toml.example to start.
 
 [tools]
-node   = "22.19"
+node   = "24.22"
+"npm:pnpm" = "11.3.0"  # npm backend (aqua asset names break on Windows); `dsh plugin add` forwards to pnpm
 python = "3.12"
 uv     = "latest"       # Python dep manager — `uv sync` reads pyproject.toml + uv.lock
 java   = "temurin-17"   # AGP 8.7.3 requires JDK 17
 task   = "3.50"
+# Host C compiler for the two C conformance legs — `protocol:test-cross-language`
+# (nanopb fixture round-trip) and `protocol:esp32-layout-resolution`. Both build a
+# harness and RUN it locally, so the ESP-IDF xtensa cross-compiler cannot serve:
+# a machine can build and flash firmware and still skip them. `zig cc` is a
+# complete clang that bundles a libc, which is what makes it enough on its own —
+# a bare LLVM on Windows targets MSVC and cannot find `stdio.h` without Visual
+# Studio. Both scripts prefer `$CC`, then cc/gcc/clang, then this.
+zig    = "0.16"
 # Protobuf toolchain. We use the npm-distributed buf binary rather than a
 # mise plugin so the version pin lives next to the protoc-gen-es plugin
 # pin in `shared/protocol/package.json` (single source of truth for the

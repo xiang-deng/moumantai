@@ -37,6 +37,13 @@ import okio.ByteString
  */
 public class AppListMsg(
   apps: List<AppInfo> = emptyList(),
+  @field:WireField(
+    tag = 100,
+    adapter = "com.moumantai.protocol.v1.Stamp#ADAPTER",
+    label = WireField.Label.OMIT_IDENTITY,
+    schemaIndex = 1,
+  )
+  public val stamp: Stamp? = null,
   unknownFields: ByteString = ByteString.EMPTY,
 ) : AndroidMessage<AppListMsg, Nothing>(ADAPTER, unknownFields) {
   @field:WireField(
@@ -59,6 +66,7 @@ public class AppListMsg(
     if (other !is AppListMsg) return false
     if (unknownFields != other.unknownFields) return false
     if (apps != other.apps) return false
+    if (stamp != other.stamp) return false
     return true
   }
 
@@ -67,6 +75,7 @@ public class AppListMsg(
     if (result == 0) {
       result = unknownFields.hashCode()
       result = result * 37 + apps.hashCode()
+      result = result * 37 + (stamp?.hashCode() ?: 0)
       super.hashCode = result
     }
     return result
@@ -75,11 +84,15 @@ public class AppListMsg(
   override fun toString(): String {
     val result = mutableListOf<String>()
     if (apps.isNotEmpty()) result += """apps=$apps"""
+    if (stamp != null) result += """stamp=$stamp"""
     return result.joinToString(prefix = "AppListMsg{", separator = ", ", postfix = "}")
   }
 
-  public fun copy(apps: List<AppInfo> = this.apps, unknownFields: ByteString = this.unknownFields):
-      AppListMsg = AppListMsg(apps, unknownFields)
+  public fun copy(
+    apps: List<AppInfo> = this.apps,
+    stamp: Stamp? = this.stamp,
+    unknownFields: ByteString = this.unknownFields,
+  ): AppListMsg = AppListMsg(apps, stamp, unknownFields)
 
   public companion object {
     @JvmField
@@ -94,35 +107,48 @@ public class AppListMsg(
       override fun encodedSize(`value`: AppListMsg): Int {
         var size = value.unknownFields.size
         size += AppInfo.ADAPTER.asRepeated().encodedSizeWithTag(1, value.apps)
+        if (value.stamp != null) {
+          size += Stamp.ADAPTER.encodedSizeWithTag(100, value.stamp)
+        }
         return size
       }
 
       override fun encode(writer: ProtoWriter, `value`: AppListMsg) {
         AppInfo.ADAPTER.asRepeated().encodeWithTag(writer, 1, value.apps)
+        if (value.stamp != null) {
+          Stamp.ADAPTER.encodeWithTag(writer, 100, value.stamp)
+        }
         writer.writeBytes(value.unknownFields)
       }
 
       override fun encode(writer: ReverseProtoWriter, `value`: AppListMsg) {
         writer.writeBytes(value.unknownFields)
+        if (value.stamp != null) {
+          Stamp.ADAPTER.encodeWithTag(writer, 100, value.stamp)
+        }
         AppInfo.ADAPTER.asRepeated().encodeWithTag(writer, 1, value.apps)
       }
 
       override fun decode(reader: ProtoReader): AppListMsg {
         val apps = mutableListOf<AppInfo>()
+        var stamp: Stamp? = null
         val unknownFields = reader.forEachTag { tag ->
           when (tag) {
             1 -> apps.add(AppInfo.ADAPTER.decode(reader))
+            100 -> stamp = Stamp.ADAPTER.decode(reader)
             else -> reader.readUnknownField(tag)
           }
         }
         return AppListMsg(
           apps = apps,
+          stamp = stamp,
           unknownFields = unknownFields
         )
       }
 
       override fun redact(`value`: AppListMsg): AppListMsg = value.copy(
         apps = value.apps.redactElements(AppInfo.ADAPTER),
+        stamp = value.stamp?.let(Stamp.ADAPTER::redact),
         unknownFields = ByteString.EMPTY
       )
     }

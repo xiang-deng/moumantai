@@ -19,13 +19,15 @@ import type { DraftActionResult, DraftDiscardRequest, DraftPromoteRequest, Draft
 import { file_moumantai_v1_drafts } from "./drafts_pb.js";
 import type { ClientHello, ErrorMessage, ResetConversationMsg, ResetNoticeMsg, ServerHello } from "./lifecycle_pb.js";
 import { file_moumantai_v1_lifecycle } from "./lifecycle_pb.js";
+import type { InvokeActionMsg, ProjectionDelta, ProjectionSnapshot, ProjectionSnapshotRequest, UiActionResult } from "./projection_pb.js";
+import { file_moumantai_v1_projection } from "./projection_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file moumantai/v1/envelope.proto.
  */
 export const file_moumantai_v1_envelope: GenFile = /*@__PURE__*/
-  fileDesc("Chttb3VtYW50YWkvdjEvZW52ZWxvcGUucHJvdG8SDG1vdW1hbnRhaS52MSKvBQoNQ2xpZW50TWVzc2FnZRIqCgVoZWxsbxgBIAEoCzIZLm1vdW1hbnRhaS52MS5DbGllbnRIZWxsb0gAEi0KCmNoYXRfaW5wdXQYAiABKAsyFy5tb3VtYW50YWkudjEuQ2hhdElucHV0SAASLwoLdHRzX3JlcXVlc3QYAyABKAsyGC5tb3VtYW50YWkudjEuVFRTUmVxdWVzdEgAEisKB3ZpZXdpbmcYBCABKAsyGC5tb3VtYW50YWkudjEuVmlld2luZ01zZ0gAEkAKEnJlc2V0X2NvbnZlcnNhdGlvbhgFIAEoCzIiLm1vdW1hbnRhaS52MS5SZXNldENvbnZlcnNhdGlvbk1zZ0gAEjIKC2ludm9rZV90b29sGAYgASgLMhsubW91bWFudGFpLnYxLkludm9rZVRvb2xNc2dIABIyCgtmZXRjaF9vbGRlchgHIAEoCzIbLm1vdW1hbnRhaS52MS5GZXRjaE9sZGVyTXNnSAASOwoOcHJldmlld19vcHRfaW4YCCABKAsyIS5tb3VtYW50YWkudjEuUHJldmlld09wdEluUmVxdWVzdEgAEjgKDGRyYWZ0X3JlbG9hZBgJIAEoCzIgLm1vdW1hbnRhaS52MS5EcmFmdFJlbG9hZFJlcXVlc3RIABI6Cg1kcmFmdF9wcm9tb3RlGAogASgLMiEubW91bWFudGFpLnYxLkRyYWZ0UHJvbW90ZVJlcXVlc3RIABI6Cg1kcmFmdF9kaXNjYXJkGAsgASgLMiEubW91bWFudGFpLnYxLkRyYWZ0RGlzY2FyZFJlcXVlc3RIABJBChFkcmFmdF90dXJuX2NhbmNlbBgMIAEoCzIkLm1vdW1hbnRhaS52MS5EcmFmdFR1cm5DYW5jZWxSZXF1ZXN0SABCCQoHcGF5bG9hZCLjBgoNU2VydmVyTWVzc2FnZRItCghoZWxsb19vaxgBIAEoCzIZLm1vdW1hbnRhaS52MS5TZXJ2ZXJIZWxsb0gAEikKBGNoYXQYAiABKAsyGS5tb3VtYW50YWkudjEuQ2hhdE1lc3NhZ2VIABIyCgtjaGF0X3dpbmRvdxgDIAEoCzIbLm1vdW1hbnRhaS52MS5DaGF0V2luZG93TXNnSAASMgoLY2hhdF91cGRhdGUYBCABKAsyGy5tb3VtYW50YWkudjEuQ2hhdFVwZGF0ZU1zZ0gAEjQKDHJlc2V0X25vdGljZRgFIAEoCzIcLm1vdW1hbnRhaS52MS5SZXNldE5vdGljZU1zZ0gAEi8KC3ZvaWNlX3N0YXRlGAYgASgLMhgubW91bWFudGFpLnYxLlZvaWNlU3RhdGVIABIsCghhcHBfbGlzdBgHIAEoCzIYLm1vdW1hbnRhaS52MS5BcHBMaXN0TXNnSAASLgoJZmFjZV9saXN0GAggASgLMhkubW91bWFudGFpLnYxLkZhY2VMaXN0TXNnSAASMgoLZmFjZV91cGRhdGUYCSABKAsyGy5tb3VtYW50YWkudjEuRmFjZVVwZGF0ZU1zZ0gAEi0KCG5hdmlnYXRlGAogASgLMhkubW91bWFudGFpLnYxLk5hdmlnYXRlTXNnSAASKwoFZXJyb3IYCyABKAsyGi5tb3VtYW50YWkudjEuRXJyb3JNZXNzYWdlSAASPgoTdWlfYWN0aW9uX2VzY2FsYXRlZBgMIAEoCzIfLm1vdW1hbnRhaS52MS5VaUFjdGlvbkVzY2FsYXRlZEgAEjQKDGNoYXRfaGlzdG9yeRgNIAEoCzIcLm1vdW1hbnRhaS52MS5DaGF0SGlzdG9yeU1zZ0gAEj4KE2RyYWZ0X3N0YXRlX2NoYW5nZWQYDiABKAsyHy5tb3VtYW50YWkudjEuRHJhZnRTdGF0ZUNoYW5nZWRIABI+ChNkcmFmdF9hY3Rpb25fcmVzdWx0GA8gASgLMh8ubW91bWFudGFpLnYxLkRyYWZ0QWN0aW9uUmVzdWx0SAASOgoRY2hhdF90b2Rvc191cGRhdGUYECABKAsyHS5tb3VtYW50YWkudjEuQ2hhdFRvZG9zVXBkYXRlSABCCQoHcGF5bG9hZEIbChljb20ubW91bWFudGFpLnByb3RvY29sLnYxYgZwcm90bzM", [file_moumantai_v1_actions, file_moumantai_v1_apps, file_moumantai_v1_chat, file_moumantai_v1_drafts, file_moumantai_v1_lifecycle]);
+  fileDesc("Chttb3VtYW50YWkvdjEvZW52ZWxvcGUucHJvdG8SDG1vdW1hbnRhaS52MSK3BgoNQ2xpZW50TWVzc2FnZRIqCgVoZWxsbxgBIAEoCzIZLm1vdW1hbnRhaS52MS5DbGllbnRIZWxsb0gAEi0KCmNoYXRfaW5wdXQYAiABKAsyFy5tb3VtYW50YWkudjEuQ2hhdElucHV0SAASLwoLdHRzX3JlcXVlc3QYAyABKAsyGC5tb3VtYW50YWkudjEuVFRTUmVxdWVzdEgAEisKB3ZpZXdpbmcYBCABKAsyGC5tb3VtYW50YWkudjEuVmlld2luZ01zZ0gAEkAKEnJlc2V0X2NvbnZlcnNhdGlvbhgFIAEoCzIiLm1vdW1hbnRhaS52MS5SZXNldENvbnZlcnNhdGlvbk1zZ0gAEjIKC2ludm9rZV90b29sGAYgASgLMhsubW91bWFudGFpLnYxLkludm9rZVRvb2xNc2dIABIyCgtmZXRjaF9vbGRlchgHIAEoCzIbLm1vdW1hbnRhaS52MS5GZXRjaE9sZGVyTXNnSAASOwoOcHJldmlld19vcHRfaW4YCCABKAsyIS5tb3VtYW50YWkudjEuUHJldmlld09wdEluUmVxdWVzdEgAEjgKDGRyYWZ0X3JlbG9hZBgJIAEoCzIgLm1vdW1hbnRhaS52MS5EcmFmdFJlbG9hZFJlcXVlc3RIABI6Cg1kcmFmdF9wcm9tb3RlGAogASgLMiEubW91bWFudGFpLnYxLkRyYWZ0UHJvbW90ZVJlcXVlc3RIABI6Cg1kcmFmdF9kaXNjYXJkGAsgASgLMiEubW91bWFudGFpLnYxLkRyYWZ0RGlzY2FyZFJlcXVlc3RIABJBChFkcmFmdF90dXJuX2NhbmNlbBgMIAEoCzIkLm1vdW1hbnRhaS52MS5EcmFmdFR1cm5DYW5jZWxSZXF1ZXN0SAASTgobcHJvamVjdGlvbl9zbmFwc2hvdF9yZXF1ZXN0GA0gASgLMicubW91bWFudGFpLnYxLlByb2plY3Rpb25TbmFwc2hvdFJlcXVlc3RIABI2Cg1pbnZva2VfYWN0aW9uGA4gASgLMh0ubW91bWFudGFpLnYxLkludm9rZUFjdGlvbk1zZ0gAQgkKB3BheWxvYWQimQgKDVNlcnZlck1lc3NhZ2USLQoIaGVsbG9fb2sYASABKAsyGS5tb3VtYW50YWkudjEuU2VydmVySGVsbG9IABIpCgRjaGF0GAIgASgLMhkubW91bWFudGFpLnYxLkNoYXRNZXNzYWdlSAASMgoLY2hhdF93aW5kb3cYAyABKAsyGy5tb3VtYW50YWkudjEuQ2hhdFdpbmRvd01zZ0gAEjIKC2NoYXRfdXBkYXRlGAQgASgLMhsubW91bWFudGFpLnYxLkNoYXRVcGRhdGVNc2dIABI0CgxyZXNldF9ub3RpY2UYBSABKAsyHC5tb3VtYW50YWkudjEuUmVzZXROb3RpY2VNc2dIABIvCgt2b2ljZV9zdGF0ZRgGIAEoCzIYLm1vdW1hbnRhaS52MS5Wb2ljZVN0YXRlSAASLAoIYXBwX2xpc3QYByABKAsyGC5tb3VtYW50YWkudjEuQXBwTGlzdE1zZ0gAEi4KCWZhY2VfbGlzdBgIIAEoCzIZLm1vdW1hbnRhaS52MS5GYWNlTGlzdE1zZ0gAEjIKC2ZhY2VfdXBkYXRlGAkgASgLMhsubW91bWFudGFpLnYxLkZhY2VVcGRhdGVNc2dIABItCghuYXZpZ2F0ZRgKIAEoCzIZLm1vdW1hbnRhaS52MS5OYXZpZ2F0ZU1zZ0gAEisKBWVycm9yGAsgASgLMhoubW91bWFudGFpLnYxLkVycm9yTWVzc2FnZUgAEj4KE3VpX2FjdGlvbl9lc2NhbGF0ZWQYDCABKAsyHy5tb3VtYW50YWkudjEuVWlBY3Rpb25Fc2NhbGF0ZWRIABI0CgxjaGF0X2hpc3RvcnkYDSABKAsyHC5tb3VtYW50YWkudjEuQ2hhdEhpc3RvcnlNc2dIABI+ChNkcmFmdF9zdGF0ZV9jaGFuZ2VkGA4gASgLMh8ubW91bWFudGFpLnYxLkRyYWZ0U3RhdGVDaGFuZ2VkSAASPgoTZHJhZnRfYWN0aW9uX3Jlc3VsdBgPIAEoCzIfLm1vdW1hbnRhaS52MS5EcmFmdEFjdGlvblJlc3VsdEgAEjoKEWNoYXRfdG9kb3NfdXBkYXRlGBAgASgLMh0ubW91bWFudGFpLnYxLkNoYXRUb2Rvc1VwZGF0ZUgAEj8KE3Byb2plY3Rpb25fc25hcHNob3QYESABKAsyIC5tb3VtYW50YWkudjEuUHJvamVjdGlvblNuYXBzaG90SAASOQoQcHJvamVjdGlvbl9kZWx0YRgSIAEoCzIdLm1vdW1hbnRhaS52MS5Qcm9qZWN0aW9uRGVsdGFIABI4ChB1aV9hY3Rpb25fcmVzdWx0GBMgASgLMhwubW91bWFudGFpLnYxLlVpQWN0aW9uUmVzdWx0SABCCQoHcGF5bG9hZEIbChljb20ubW91bWFudGFpLnByb3RvY29sLnYxYgZwcm90bzM", [file_moumantai_v1_actions, file_moumantai_v1_apps, file_moumantai_v1_chat, file_moumantai_v1_drafts, file_moumantai_v1_lifecycle, file_moumantai_v1_projection]);
 
 /**
  * All client → server messages.
@@ -108,6 +110,18 @@ export type ClientMessage = Message<"moumantai.v1.ClientMessage"> & {
      */
     value: DraftTurnCancelRequest;
     case: "draftTurnCancel";
+  } | {
+    /**
+     * @generated from field: moumantai.v1.ProjectionSnapshotRequest projection_snapshot_request = 13;
+     */
+    value: ProjectionSnapshotRequest;
+    case: "projectionSnapshotRequest";
+  } | {
+    /**
+     * @generated from field: moumantai.v1.InvokeActionMsg invoke_action = 14;
+     */
+    value: InvokeActionMsg;
+    case: "invokeAction";
   } | { case: undefined; value?: undefined };
 };
 
@@ -223,6 +237,24 @@ export type ServerMessage = Message<"moumantai.v1.ServerMessage"> & {
      */
     value: ChatTodosUpdate;
     case: "chatTodosUpdate";
+  } | {
+    /**
+     * @generated from field: moumantai.v1.ProjectionSnapshot projection_snapshot = 17;
+     */
+    value: ProjectionSnapshot;
+    case: "projectionSnapshot";
+  } | {
+    /**
+     * @generated from field: moumantai.v1.ProjectionDelta projection_delta = 18;
+     */
+    value: ProjectionDelta;
+    case: "projectionDelta";
+  } | {
+    /**
+     * @generated from field: moumantai.v1.UiActionResult ui_action_result = 19;
+     */
+    value: UiActionResult;
+    case: "uiActionResult";
   } | { case: undefined; value?: undefined };
 };
 

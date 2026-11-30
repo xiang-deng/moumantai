@@ -1,0 +1,34 @@
+{
+  "stamp": {
+    "epoch": "1743120000000",
+    "generation": "3",
+    "revision": "12"
+  },
+  "resource": {
+    "kind": "PROJECTION_RESOURCE_KIND_CHAT",
+    "scope": "app:spend-tracker"
+  },
+  "chat": {
+    "entries": [
+      {
+        "id": "61c890e6-21f3-4c3e-bdc8-4cc6b65a0011",
+        "seq": "40",
+        "role": "CHAT_ROLE_USER",
+        "text": "How much did I spend on groceries?",
+        "clientMsgId": "0f2a7c11-9b0d-4a2e-8f31-6d5b1c9e0001",
+        "createdAt": "2026-04-25T12:34:56Z",
+        "originDeviceId": "9c0b3e57-1234-4cba-bb38-afdc0c7e0001"
+      },
+      {
+        "id": "1e0c84c9-bdaa-4b66-a64a-94a7e9f8a002",
+        "seq": "41",
+        "role": "CHAT_ROLE_ASSISTANT",
+        "text": "$312.48 across 9 trips this month.",
+        "createdAt": "2026-04-25T12:34:58Z"
+      }
+    ],
+    "throughSeq": "41",
+    "hasMore": true,
+    "conversationId": "mmt-app-spend-tracker-5b2f0c1e-7d4a-4f19-9e3b-2a6c8d0f1e77"
+  }
+}

@@ -1,6 +1,6 @@
 # shared/protocol/ — Claude operational rules
 
-Read [`spec.md`](./spec.md) for layout, workflow, schema-evolution rules (1–10), and the cross-language test orchestration. This file captures the **operational** rules that aren't in spec.md — the things humans (and Claude) skip when they shouldn't.
+Read [`spec.md`](./spec.md) for layout, workflow, schema-evolution rules (1–13), and the cross-language test orchestration. This file captures the **operational** rules that aren't in spec.md — the things humans (and Claude) skip when they shouldn't.
 
 ## Never hand-edit generated files
 
@@ -21,32 +21,32 @@ Read [`spec.md`](./spec.md) for layout, workflow, schema-evolution rules (1–10
 
 `task protocol:breaking` enforces additive-only across the master baseline.
 
-**Windows iteration shortcut:** the Wire/Gradle Kotlin codegen leg is slow on Windows. Use `task protocol:gen-fast` (TS + C only) while iterating; run the full `task protocol:gen` before committing so Android + Wear bindings stay in lockstep. `task protocol:gen-check` (CI) will fail the build if you forget.
+**Windows iteration shortcut:** the Wire/Gradle Kotlin codegen leg is slow on Windows. Use `task protocol:gen-fast` (TS + C only) while iterating; run the full `task protocol:gen` before committing so Android + Wear bindings stay in lockstep. `task protocol:gen-check` (pre-merge checklist) fails if you forget.
 
 ## Silent-drop defenses (run all three before merging)
 
 A proto field can be silently dropped at three points: (1) SDK option codegen omits it, (2) the factory doesn't pass it, (3) the renderer ignores it. Apps still compile and render — the field is dead with no warning.
 
-- **`server/scripts/build-sdk-options.ts`** derives `*Options` + factory dispatch from `ComponentDefSchema`. Drift surfaces as a compile error in `apps:typecheck` (covers points 1–2).
+- **`packages/app-sdk/scripts/build-sdk-options.ts`** derives `*Options` + factory dispatch from `ComponentDefSchema`. Drift surfaces as a compile error in `apps:typecheck` (covers points 1–2).
 - **`task apps:typecheck`** (`tsc --noEmit`). Fails when proto adds a field the generator forgot.
-- **`task protocol:lint-coverage`** scans renderers for unhandled `ComponentDef` variants and dropped fields (covers point 3). Word-level matching has false negatives — reviewers compensate. Document intentional divergences in `scripts/coverage-allowlist.yaml`.
+- **`task protocol:lint-coverage`** scans renderers for unhandled `ComponentDef` variants and dropped fields (covers point 3), and exits nonzero on any unallowed gap. It strips comments before matching and requires a QUALIFIED reference (`.field`, `->field`, `has_field`, a quoted key, a destructured binding) — a bare word match is not evidence a renderer reads the field. **Ownership comes from the router, and the unit is the function body.** Every renderer is a centralized router (`render_node.c`, `RenderNode.tsx`, `RenderNode.kt`) whose switch maps each oneof case to a leaf function; the leaf files carry no dispatch signal of their own, so the gate parses the router for that mapping, finds the leaf function's *definition*, and checks fields against **that function's body alone**. Two weaker rules were tried and both stayed green while a genuine field read was deleted: matching a member access or quoted token anywhere in the renderer (`ScaffoldComponent.fab` made `layout.c` own FabComponent, an ARIA `role='button'` made `atoms.tsx` own ButtonComponent, and `data.c`'s 25-case `component_kind_name()` owned everything), then narrowing to the owning FILE (`ButtonRenderer`, `ChipRenderer`, `FabRenderer` and `IconRenderer` all live in `actions.tsx`, so a sibling's `def.action` covered for a Button whose own read was gone). The VARIANT check now also comes from the router: a case with no branch is a `[MISS] dispatch`, and a branch whose leaf function no leaf file defines is a `[MISS] renderer`. A renderer that delegates a field to a module-level helper reads as a gap — that trade is deliberate: a false positive costs one allowlist line with a reason, a false negative costs a field nobody renders and nobody knows. Document intentional divergences in `scripts/coverage-allowlist.yaml`; a duplicate key there is an error (PyYAML would keep only the last), and an entry naming a field the proto no longer has fails under `--strict`.
 
 ## Pre-merge checklist
 
-For any PR touching `.proto`, `server/src/server/protocol/components/`, `shared/tokens/`, or renderer source:
+For any PR touching `.proto`, `packages/app-sdk/src/ui/`, `shared/tokens/`, or renderer source:
 
 1. `task design-system:gen-check` — design-system YAML / codegen / docs in lockstep
 2. `task lint:tokens` — shared/tokens profile parity (catches YAML edits that diverge between compact/expanded)
 3. `task protocol:gen-check` — proto bindings + SDK options up to date
 4. `task protocol:lint` + `task protocol:format-check` — buf rules
 5. `task protocol:test-cross-language` — fixture round-trip (TS + Android + Wear)
-6. `task protocol:test-layout-resolution` — 5-leg layout conformance
+6. `task test-layout-resolution` (ROOT) — 4-leg layout conformance: server + Android + Wear + ESP32. The `protocol:`-scoped task runs only the server and ESP32 legs.
 7. `task protocol:lint-coverage` — renderer drift (allowlist entries must be documented)
 8. `task protocol:lint-layout` — layout-imposing-token drift (renderer leaf files must route through resolver)
 9. `task apps:typecheck` — apps submodule against codegen SDK
-10. `task server:test` / `task pwa:test` / `task android:test` / `task wear-os:test`
+10. `task host:test` / `task pwa:test` / `task android:test` / `task wear-os:test`
 
-**The `protocol-change-validator` subagent runs all 8 steps and reports drift — prefer it over running them by hand.** If a check fails post-merge, fix the drift; never bypass.
+**The `protocol-change-validator` subagent runs all 10 steps — the same list with the same numbers — and reports drift; prefer it over running them by hand.** If a check fails post-merge, fix the drift; never bypass.
 
 ## Hard constraints (load-bearing)
 
@@ -55,5 +55,5 @@ For any PR touching `.proto`, `server/src/server/protocol/components/`, `shared/
 - **`optional` on every nullable scalar.** Distinguishes "unset" from "default-zero".
 - **`[packed = true]` on every `repeated` of scalars / enums.** Wire's Kotlin default is non-packed; explicit `[packed=true]` keeps the wire form byte-identical across all 4 languages. `buf lint` does not catch this — cross-language fixture round-trip does.
 - **Enum naming**: `SCREAMING_SNAKE_CASE` prefixed with the enum name (`TURN_STATUS_COMPLETED`). The `0` value is always `*_UNSPECIFIED`.
-- **No enum for LLM-authored values.** Protocol-controlled values (DeviceClass, DeviceShape, SizeClass, ChatRole, TurnStatus, VoiceStateValue, AudioFormat, ProtocolErrorCode, CloseCode, BinaryFrameType, BodyKind) are closed enums. Styling values (typography, font_weight, text_align, variant, image fit, alignments, keyboard_type, picker mode, progress variant, color, spacing) AND MIME types are free-form `string` so plugin apps + LLM-authored faces can use bespoke values without a schema bump.
+- **No enum for LLM-authored values.** Protocol-controlled values (DeviceClass, DeviceShape, SizeClass, ChatRole, TurnStatus, VoiceStateValue, AudioFormat, ProtocolErrorCode, CloseCode, BinaryFrameType, BodyKind, UiActionStatus) are closed enums. Styling values (typography, font_weight, text_align, variant, image fit, alignments, keyboard_type, picker mode, progress variant, color, spacing) AND MIME types are free-form `string` so plugin apps + LLM-authored faces can use bespoke values without a schema bump.
 - **Kotlin package via `option java_package = "com.moumantai.protocol.v1";`** in every file. Wire honors it; protobuf-es and nanopb ignore it.

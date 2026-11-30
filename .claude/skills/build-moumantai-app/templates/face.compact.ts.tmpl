@@ -1,51 +1,54 @@
-import { defineFace } from 'moumantai'
-import { scaffold, column } from 'moumantai/ui'
-// Patterns (from 'moumantai/ui') — import the ones this face needs:
+import { defineFace } from '@moumantai/app'
+import { scaffold, column, chip, invokeTool } from '@moumantai/app/ui'
+// Patterns (from '@moumantai/app/ui') — import the ones this face needs. `kpi`,
+// `emptyState` and `actionRow` return ComponentDef[], so SPREAD them (`...kpi(…)`):
 //   hero(boxId, child)              — centered single-child Box for a glance
 //   kpi(id, value, label, options?) — vertical value+label tile
 //   emptyState(id, message, opts?)  — uniform "nothing here" surface
-//   actionRow(id, primary, sec?)    — bottom action row (FAB primary)
-// import { hero } from 'moumantai/ui'
-import { resolve } from './__FACE_ID__.resolve.js'
-import { __FACE_ID_CAMEL__Body } from './__FACE_ID__.parts.js'
+//   actionRow(id, primary, sec?)    — bottom action row
+import { resolve, __FACE_ID_CAMEL__Params, __FACE_ID_CAMEL__ViewToolDescription } from './__FACE_ID__.resolve.ts'
 
 /**
  * Compact variant: clients at ≤240dp (currently Wear).
  *
- * Glance-first IA: ≤3 visible items above the fold; user reads in 1-2s.
+ * Glance-first IA: ≤3 visible items above the fold; the user reads it in 1–2s.
  * `body_kind` is the `BodyKind` ENUM (NOT a string): import `BodyKind` from
- * 'moumantai/ui' and pass `body_kind: BodyKind.CANVAS` for a fixed glance frame
- * (hero + headline); omit it for the default `BodyKind.LIST` (scrolling list).
+ * '@moumantai/app/ui' and pass `body_kind: BodyKind.CANVAS` on the scaffold for a
+ * fixed glance frame (hero + headline); omit it for the default `BodyKind.LIST`
+ * (scrolling list).
  *
- * The framework owns body scrolling — DON'T write `column(scroll: true)` on
- * the face body. The renderer wraps body in its native lazy container on
- * compact (TransformingLazyColumn on Wear, scrollable container on phone /
- * web / ESP32).
+ * The framework owns body scrolling — DON'T write `column(scroll: true)` on the
+ * face body. The renderer wraps body in its native lazy container
+ * (TransformingLazyColumn on Wear, a scrollable container on phone / web / ESP32).
  *
- * To make this face steerable by the agent, declare `params` +
- * `viewToolDescription`. See faces.md#parameterized-faces.
+ * This variant and `__FACE_ID__.expanded.ts` share the SAME face `id` and import
+ * the same `resolve` / params / `viewToolDescription` from
+ * `__FACE_ID__.resolve.ts`, so the `view___FACE_ID__` tool the model sees is
+ * identical whichever size class a device is rendering. BOTH must be registered
+ * in `index.ts`: a size class with no variant of its own falls back to the
+ * default entry, so a missing variant is a wrong layout, not a missing face.
  */
 export default defineFace({
   id: '__FACE_ID__',
   label: '__FACE_LABEL__',
   kind: 'compact',
   position: 0,
-  // Uncomment to parameterize:
-  // params: {
-  //   month: { type: 'string', description: 'Month YYYY-MM. Defaults to current.' },
-  // },
-  // viewToolDescription:
-  //   'Show the __FACE_LABEL__ view. Pass `month` (YYYY-MM) to view a specific month, omit to use the default.',
+  params: __FACE_ID_CAMEL__Params,
+  viewToolDescription: __FACE_ID_CAMEL__ViewToolDescription,
   resolve,
   components: [
-    // body_kind defaults to BodyKind.LIST; for a glance face import BodyKind
-    // from 'moumantai/ui' and pass `body_kind: BodyKind.CANVAS` (enum, not a string).
     scaffold('root', { body: 'content' }),
     column('content', [
-      // TODO: list the child-component ids that form this face's body.
-      // Example: 'total_label', 'total_value', 'recent_list'
+      // TODO: the child-component ids that form this face's body, in order.
+      // Keep the primary action FIRST — the framework's chat FAB owns the
+      // bottom-right corner, so a face's primary action is a top-of-column chip.
+      'add_chip',
       'placeholder',
     ], { spacing: 8 }),
-    ...__FACE_ID_CAMEL__Body(),
+    // Same component id and action as the expanded variant: the component id IS
+    // the tap identity on the wire.
+    chip('add_chip', 'Add', { action: invokeTool('__TOOL_NAME__'), tone: 'accent' }),
+    // TODO: replace with this face's real body components (see __FACE_ID__.parts.ts
+    // when the two variants share a body).
   ],
 })

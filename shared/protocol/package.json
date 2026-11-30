@@ -1,20 +1,43 @@
 {
   "name": "@moumantai/protocol",
   "description": "Moumantai wire protocol — protobuf SSOT, generated TypeScript bindings, and the design-system token codegen.",
-  "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
-  "main": "./src/index.ts",
-  "types": "./src/index.ts",
+  "main": "./lib/src/index.js",
+  "types": "./lib/src/index.d.ts",
   "exports": {
-    ".": "./src/index.ts",
-    "./generated/moumantai/v1": "./src/generated/moumantai/v1/index.ts",
-    "./design-system": "./design-system/generated/design-system.ts",
-    "./design-system/sdk-types": "./design-system/generated/sdk-types.ts"
+    ".": {
+      "types": "./lib/src/index.d.ts",
+      "default": "./lib/src/index.js"
+    },
+    "./generated/moumantai/v1": {
+      "types": "./lib/src/generated/moumantai/v1/index.d.ts",
+      "default": "./lib/src/generated/moumantai/v1/index.js"
+    },
+    "./design-system": {
+      "types": "./lib/design-system/generated/design-system.d.ts",
+      "default": "./lib/design-system/generated/design-system.js"
+    },
+    "./design-system/sdk-types": {
+      "types": "./lib/design-system/generated/sdk-types.d.ts",
+      "default": "./lib/design-system/generated/sdk-types.js"
+    },
+    "./design-system/components.base.css": "./design-system/components.base.css",
+    "./design-system/design-system.css": "./design-system/generated/design-system.css",
+    "./package.json": "./package.json"
   },
+  "files": [
+    "lib",
+    "design-system/components.base.css",
+    "design-system/generated/design-system.css",
+    "LICENSE"
+  ],
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "build": "tsc -b",
+    "typecheck": "tsc -b",
+    "clean": "node ../../scripts/clean-lib.mjs .",
+    "prepack": "npm run clean && npm run build",
     "fixture-roundtrip": "tsx scripts/fixture-roundtrip.ts"
   },
   "dependencies": {

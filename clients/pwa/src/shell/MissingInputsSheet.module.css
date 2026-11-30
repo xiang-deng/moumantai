@@ -1,0 +1,46 @@
+/* `missing_inputs` modal body. The controls themselves are the shared
+ * `.moumantai-*` form styles; this module only lays them out inside the
+ * bottom sheet. */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 8px 24px 16px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.selectLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--moumantai-body-medium);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.hint {
+  font-size: var(--moumantai-body-small);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 24px 24px;
+  flex: 0 0 auto;
+}

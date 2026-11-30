@@ -34,20 +34,20 @@ import com.moumantai.protocol.v1.FabComponent
 
 @Composable
 fun ButtonRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: ButtonComponent,
     parent: RenderParent,
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val text = resolveDynamic(c.text, data, itemScope) ?: ""
     val spec = DesignSystemTreatments.resolveButton(c.emphasis, c.tone)
     val enabled = resolveDynamic(c.enabled, data, itemScope, default = true)
     val iconName = resolveDynamic(c.icon, data, itemScope)
 
-    val onClick: () -> Unit = { dispatch(c.action, itemScope) }
+    val onClick: () -> Unit = { dispatch(componentId, c.action, itemScope) }
     val modifier = resolveModifierWithSize(
         c.modifier,
         data,
@@ -88,17 +88,17 @@ fun ButtonRenderer(
 
 @Composable
 fun FabRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: FabComponent,
     parent: RenderParent,
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val label = resolveDynamic(c.label, data, itemScope) ?: ""
     val iconName = resolveDynamic(c.icon, data, itemScope)
-    val onClick: () -> Unit = { dispatch(c.action, itemScope) }
+    val onClick: () -> Unit = { dispatch(componentId, c.action, itemScope) }
     val modifier = resolveModifierWithSize(
         c.modifier,
         data,
@@ -141,20 +141,20 @@ fun FabRenderer(
 
 @Composable
 fun ChipRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: ChipComponent,
     parent: RenderParent,
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val label = resolveDynamic(c.label, data, itemScope) ?: ""
     val iconName = resolveDynamic(c.icon, data, itemScope)
     val selected = resolveDynamic(c.selected, data, itemScope)
     val hasSelectedBinding = c.selected != null
 
-    val onClick: () -> Unit = { dispatch(c.action, itemScope) }
+    val onClick: () -> Unit = { dispatch(componentId, c.action, itemScope) }
 
     val leadingIcon: (@Composable () -> Unit)? = if (iconName != null) {
         {

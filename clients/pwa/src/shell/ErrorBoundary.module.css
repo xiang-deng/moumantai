@@ -1,0 +1,57 @@
+/* Full-screen fallback card shown when a render throw unmounts the app tree.
+ * Self-contained on purpose: the shell that normally provides layout is the
+ * thing that just failed. */
+
+.root {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+  background: var(--md-sys-color-background);
+  color: var(--md-sys-color-on-background);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 320px;
+  padding: var(--space-5);
+  border-radius: var(--radius);
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  text-align: center;
+}
+
+.card .material-symbols-rounded {
+  font-size: 32px;
+  color: var(--md-sys-color-error);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--ts-17);
+  font-weight: 600;
+}
+
+.detail {
+  margin: 0;
+  font-size: var(--ts-13);
+  line-height: var(--lh-body);
+  color: var(--md-sys-color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.reload {
+  min-height: var(--tap-min);
+  padding: 0 var(--space-5);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-size: var(--ts-15);
+  font-weight: 600;
+}

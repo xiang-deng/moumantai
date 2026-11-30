@@ -1,0 +1,34 @@
+{
+  "name": "@moumantai/voice",
+  "description": "Moumantai voice relay: audio buffering, STT/TTS delegation, and voice-state transitions.",
+  "version": "0.2.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "node ../../scripts/clean-lib.mjs .",
+    "prepack": "npm run clean && npm run build"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.12.0",
+    "@moumantai/protocol": "0.2.0",
+    "openai": "^6.34.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^4.0.18"
+  }
+}

@@ -2,7 +2,7 @@
 //
 // A draft is either a shadow copy of a live app (edit draft) or a new app
 // being scaffolded (new-app draft). Dev clients preview; user promotes or
-// discards. See server/src/server/drafts/.
+// discards. See packages/drafts/.
 
 syntax = "proto3";
 

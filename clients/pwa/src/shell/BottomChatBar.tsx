@@ -3,7 +3,7 @@ import { ChatScreen } from '../chat/ChatScreen'
 import { Sheet } from './Sheet'
 import { haptic } from '../hooks/useHaptic'
 import { useAppStore } from '../renderer/stores/app-store'
-import { useChatStore } from '../stores/chat-store'
+import { chatPending, useChatStore } from '../stores/chat-store'
 import styles from './BottomChatBar.module.css'
 
 export interface BottomChatBarProps {
@@ -28,10 +28,11 @@ export function BottomChatBar({ appId, transport, devModeEnabled }: BottomChatBa
   const setChatOverlay = useAppStore((s) => s.setChatOverlay)
   // New-app draft entries have no live agent chat backing them — hide the FAB.
   const chatDisabled = useAppStore((s) => s.apps.get(appId)?.chatDisabled ?? false)
-  // Pulse the FAB while the LLM is mid-turn for this app. The chat-store
-  // pending map is the source of truth; both typed sends and UiActionEscalated
-  // populate it.
-  const isPending = useChatStore((s) => s.isPending(appId))
+  // Pulse the FAB while the agent is mid-turn for this app. The server's
+  // `turn_status` on the chat projection wins once it has said anything about
+  // the scope — so the FAB pulses on a device that never sent the prompt — and
+  // the local optimistic flag covers the gap before the first frame lands.
+  const isPending = useChatStore((s) => chatPending(s, appId))
 
   if (chatDisabled) return null
 

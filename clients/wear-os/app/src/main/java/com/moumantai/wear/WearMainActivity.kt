@@ -56,6 +56,7 @@ fun WearAppScreen(viewModel: AppViewModel = viewModel()) {
     val chatMessagesByApp by viewModel.chatMessagesByApp.collectAsState()
     val voiceState by viewModel.voiceState.collectAsState()
     val resetNoticeByScope by viewModel.resetNoticeByScope.collectAsState()
+    val thinkingScopes by viewModel.thinkingScopes.collectAsState()
     val transientNotice by viewModel.transientNotice.collectAsState()
     val loadOlderByScope by viewModel.loadOlder.collectAsState()
     val serverUrl by settings.serverUrl.collectAsState(initial = DEFAULT_SERVER_URL)
@@ -113,7 +114,7 @@ fun WearAppScreen(viewModel: AppViewModel = viewModel()) {
         activeAppIndex = activeAppIndex,
         onAppChanged = { viewModel.switchApp(it) },
         onFaceChanged = { appId, faceIndex -> viewModel.switchFace(appId, faceIndex) },
-        dispatch = { action, itemScope -> viewModel.sendAction(action, itemScope) },
+        dispatch = { componentId, action, itemScope -> viewModel.sendAction(componentId, action, itemScope) },
         setFormValue = { key, value -> viewModel.setFormValueOnActiveFace(key, value) },
         chatMessagesByApp = chatMessagesByApp,
         voiceState = voiceState,
@@ -165,6 +166,7 @@ fun WearAppScreen(viewModel: AppViewModel = viewModel()) {
         },
         displayState = displayState,
         resetNoticeScopes = resetNoticeByScope.keys,
+        thinkingScopes = thinkingScopes,
         transientNotice = transientNotice,
         onNoticeShown = { viewModel.clearTransientNotice() },
         openChatFlow = viewModel.openChatForScope,

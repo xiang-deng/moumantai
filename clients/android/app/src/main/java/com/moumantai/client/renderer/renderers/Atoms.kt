@@ -66,13 +66,13 @@ fun TextRenderer(
 
 @Composable
 fun IconRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: IconComponent,
     @Suppress("UNUSED_PARAMETER") parent: RenderParent,
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val name = resolveDynamic(c.name, data, itemScope) ?: return
     val sizeDp = c.size?.dp ?: defaultIconSize()
@@ -82,7 +82,7 @@ fun IconRenderer(
     var modifier: Modifier = Modifier.size(sizeDp)
     if (c.action != null) {
         modifier = modifier.clickable {
-            dispatch(c.action, itemScope)
+            dispatch(componentId, c.action, itemScope)
         }
     }
 

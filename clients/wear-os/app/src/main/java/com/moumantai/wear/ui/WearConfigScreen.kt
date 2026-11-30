@@ -166,7 +166,7 @@ fun WearConfigScreen(
             if (pairingCode != null) {
                 item {
                     Text(
-                        text = "Pairing required\ncode $pairingCode\nrun: task server:cli -- device approve $pairingCode",
+                        text = "Pairing required\ncode $pairingCode\nrun: moumantai device approve $pairingCode",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.secondary,
                         textAlign = TextAlign.Center,

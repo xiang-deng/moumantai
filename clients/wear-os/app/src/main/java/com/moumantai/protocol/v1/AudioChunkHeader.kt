@@ -81,8 +81,11 @@ public class AudioChunkHeader(
   )
   public val final_: Boolean = false,
   /**
-   * Client-generated UUID for idempotent retries — set on the final chunk
-   * of a client→server upload only.
+   * Client-generated UUID for idempotent retries, on the final chunk of a
+   * client→server upload. The host keys the transcript's turn by it exactly as
+   * it keys a ChatInput by its client_msg_id: a replayed utterance with the
+   * same id is acknowledged with the chat window, not run again. Absent or
+   * empty means "no id", and every such clip is a new turn.
    */
   @field:WireField(
     tag = 5,

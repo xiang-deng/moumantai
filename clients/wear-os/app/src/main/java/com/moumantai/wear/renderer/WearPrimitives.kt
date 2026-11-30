@@ -109,13 +109,13 @@ fun TextRenderer(
 
 @Composable
 fun IconRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: IconComponent,
     @Suppress("UNUSED_PARAMETER") parent: RenderParent,
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val name = resolveDynamic(c.name, data, itemScope) ?: return
     // Wire `c.size` is an explicit dp from the server; fallback is the
@@ -126,7 +126,7 @@ fun IconRenderer(
 
     var modifier: Modifier = resolveModifier(c.modifier, data, itemScope).size(sizeDp)
     if (c.action != null) {
-        modifier = modifier.clickable { dispatch(c.action, itemScope) }
+        modifier = modifier.clickable { dispatch(componentId, c.action, itemScope) }
     }
 
     Icon(
@@ -206,7 +206,7 @@ fun RowRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val spacing = c.spacing ?: 0
     val horizontalArrangement = mapHorizontalArrangement(c.horizontal_arrangement, spacing)
@@ -250,7 +250,7 @@ fun ColumnRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val spacing = c.spacing ?: 0
     val childIds = c.children
@@ -303,7 +303,7 @@ fun BoxRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val modifier = resolveModifierWithSize(c.modifier, data, itemScope, parent, "Box", null)
     val contentAlignment = parseBoxAlignment(c.content_alignment ?: "topStart")
@@ -378,13 +378,13 @@ internal fun parseBoxAlignment(name: String): Alignment = when (name) {
 
 @Composable
 fun ButtonRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: ButtonComponent,
     parent: RenderParent,
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val text = resolveDynamic(c.text, data, itemScope)
     val spec = com.moumantai.protocol.designsystem.DesignSystemTreatments.resolveButton(c.emphasis, c.tone)
@@ -393,7 +393,7 @@ fun ButtonRenderer(
     val dims = LocalDimensions.current
 
     val modifier = resolveModifierWithSize(c.modifier, data, itemScope, parent, "Button", childVariant = null)
-    val onClick: () -> Unit = { dispatch(c.action, itemScope) }
+    val onClick: () -> Unit = { dispatch(componentId, c.action, itemScope) }
 
     // Icon-only button → round IconButton (fixed touch target).
     if (text.isNullOrBlank() && iconName != null) {
@@ -499,7 +499,7 @@ internal fun resolveCardAccentColor(
  */
 @Composable
 fun CardRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: CardComponent,
     parent: RenderParent,
     components: Map<String, ComponentDef>,
@@ -507,11 +507,11 @@ fun CardRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val onClick: () -> Unit = {
         if (c.action != null) {
-            dispatch(c.action, itemScope)
+            dispatch(componentId, c.action, itemScope)
         }
     }
 
@@ -583,7 +583,7 @@ fun ListRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val descriptor = c.children ?: return
     val modifier = resolveModifierWithSize(c.modifier, data, itemScope, parent, "List", null)
@@ -637,13 +637,13 @@ fun ListRenderer(
 
 @Composable
 fun CheckBoxRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: CheckBoxComponent,
     parent: RenderParent,
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val label = resolveDynamic(c.label, data, itemScope) ?: ""
     val checked = resolveDynamic(c.checked, data, itemScope)
@@ -651,7 +651,7 @@ fun CheckBoxRenderer(
 
     androidx.wear.compose.material3.SwitchButton(
         checked = checked,
-        onCheckedChange = { dispatch(c.action, itemScope) },
+        onCheckedChange = { dispatch(componentId, c.action, itemScope) },
         label = { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         modifier = modifier,
     )
@@ -673,7 +673,7 @@ fun TextFieldRenderer(
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    @Suppress("UNUSED_PARAMETER") dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    @Suppress("UNUSED_PARAMETER") dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val label = c.label ?: "Input"
     val value = resolveDynamic(c.value_, data, itemScope) ?: ""
@@ -708,13 +708,13 @@ fun TextFieldRenderer(
 
 @Composable
 fun SliderRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: SliderComponent,
     parent: RenderParent,
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val value = resolveDynamic(c.value_, data, itemScope).toFloat()
     val min = (c.min ?: 0.0).toFloat()
@@ -742,7 +742,7 @@ fun SliderRenderer(
 
         Slider(
             value = value,
-            onValueChange = { dispatch(c.action, itemScope) },
+            onValueChange = { dispatch(componentId, c.action, itemScope) },
             steps = segmentCount,
             valueRange = min..max,
             decreaseIcon = { Text("−") },
@@ -765,7 +765,7 @@ fun TabsRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val tabContentIds = c.tab_content
     val selected = resolveDynamic(c.selected, data, itemScope)
@@ -796,7 +796,7 @@ fun TabsRenderer(
 
 @Composable
 fun ModalRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: ModalComponent,
     @Suppress("UNUSED_PARAMETER") parent: RenderParent,
     components: Map<String, ComponentDef>,
@@ -804,7 +804,7 @@ fun ModalRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val open = resolveDynamic(c.open_, data, itemScope)
     val childIds = c.children
@@ -815,7 +815,7 @@ fun ModalRenderer(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .clickable { dispatch(c.action, itemScope) },
+            .clickable { dispatch(componentId, c.action, itemScope) },
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -844,13 +844,13 @@ fun ModalRenderer(
 
 @Composable
 fun SelectRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: SelectComponent,
     parent: RenderParent,
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val value = resolveDynamic(c.value_, data, itemScope) ?: ""
     val label = c.label ?: ""
@@ -875,7 +875,7 @@ fun SelectRenderer(
     val displayText = options.firstOrNull { it.second == value }?.first ?: value.ifEmpty { label }
 
     FilledTonalButton(
-        onClick = { dispatch(c.action, itemScope) },
+        onClick = { dispatch(componentId, c.action, itemScope) },
         modifier = modifier,
         label = { Text(text = displayText, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         secondaryLabel = { Text(label, style = MaterialTheme.typography.labelSmall) },
@@ -888,13 +888,13 @@ fun SelectRenderer(
 
 @Composable
 fun DateTimeInputRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: DateTimeInputComponent,
     parent: RenderParent,
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val value = resolveDynamic(c.value_, data, itemScope) ?: ""
     val label = c.label ?: ""
@@ -909,7 +909,7 @@ fun DateTimeInputRenderer(
     val displayText = value.ifEmpty { placeholder }
 
     FilledTonalButton(
-        onClick = { dispatch(c.action, itemScope) },
+        onClick = { dispatch(componentId, c.action, itemScope) },
         modifier = modifier,
         label = { Text(text = displayText, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         secondaryLabel = { Text(label, style = MaterialTheme.typography.labelSmall) },
@@ -1043,19 +1043,19 @@ fun ProgressBarRenderer(
  */
 @Composable
 fun FabRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: com.moumantai.protocol.v1.FabComponent,
     parent: RenderParent,
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val label = resolveDynamic(c.label, data, itemScope)
     val iconName = resolveDynamic(c.icon, data, itemScope)
     val dims = LocalDimensions.current
     val modifier = resolveModifierWithSize(c.modifier, data, itemScope, parent, "Fab", childVariant = null)
-    val onClick: () -> Unit = { dispatch(c.action, itemScope) }
+    val onClick: () -> Unit = { dispatch(componentId, c.action, itemScope) }
 
     FilledTonalButton(
         onClick = onClick,

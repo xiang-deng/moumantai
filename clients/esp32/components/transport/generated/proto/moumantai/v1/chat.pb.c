@@ -19,7 +19,7 @@ PB_BIND(moumantai_v1_ChatWindowMsg, moumantai_v1_ChatWindowMsg, AUTO)
 PB_BIND(moumantai_v1_ChatUpdateMsg, moumantai_v1_ChatUpdateMsg, 2)
 
 
-PB_BIND(moumantai_v1_VoiceState, moumantai_v1_VoiceState, AUTO)
+PB_BIND(moumantai_v1_VoiceState, moumantai_v1_VoiceState, 2)
 
 
 PB_BIND(moumantai_v1_TTSRequest, moumantai_v1_TTSRequest, 2)

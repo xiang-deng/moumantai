@@ -33,7 +33,7 @@ When an input component is authored without an explicit `action`, its
 default binding is `pathRef('/$form/<id>')`. The renderer reads/writes that
 same path. Each widget writes its **natural** runtime type:
 
-| Component (proto) | Builder (`server/src/server/protocol/components/input.ts`) | `$form` value type |
+| Component (proto) | Builder (`packages/app-sdk/src/ui/input.ts`) | `$form` value type |
 |---|---|---|
 | `text_field` | `textField` (line 78) | `string` |
 | `check_box` (no `action`) | `checkBox` (line 91) | `boolean` |
@@ -70,10 +70,10 @@ When the user fires an `Action` (e.g. taps a `Button`):
 
 ## Server: type coercion at the validator (the boundary)
 
-The server's `executeTool` (`server/src/server/agent/tool-executor.ts`) is
-the **single type-translation boundary**. UI invocations route through
-`validateAndCoerceUIArgs`, which coerces strings to the declared tool-param
-type using a fixed matrix:
+The host's `coerceUiArgsOrError` (`packages/app-sdk/src/coerce-ui-args.ts`)
+is the **single type-translation boundary**. Every UI invocation routes through
+it before the tool runs, coercing strings to the declared tool-param type using
+a fixed matrix:
 
 | Tool param `type` | Accepted source types | Coercion |
 |---|---|---|

@@ -33,8 +33,9 @@ import kotlin.collections.Map
 import okio.ByteString
 
 /**
- * One entry in a `ChatWindowMsg`: the authoritative server-side snapshot of a
- * row in the visible chat log.
+ * One row of the visible chat log: an element of `ChatSnapshot.entries` /
+ * `ChatDelta.entries` and of `ChatHistoryMsg.entries` (and of the legacy
+ * `ChatWindowMsg`).
  */
 public class ChatWindowEntry(
   /**
@@ -78,7 +79,8 @@ public class ChatWindowEntry(
   )
   public val text: String = "",
   /**
-   * 'direct_user_chat' | 'delegated_from_home'. Empty / unset for older rows.
+   * Not set by this host. v1 wrote 'direct_user_chat' | 'delegated_from_home';
+   * a delegated row is now marked by `source` alone.
    */
   @field:WireField(
     tag = 5,
@@ -98,8 +100,10 @@ public class ChatWindowEntry(
   public val source: String? = null,
   tool_calls: Map<String, *>? = null,
   /**
-   * Client-generated idempotency key. Persisted on user rows for
-   * optimistic-bubble reconciliation across reconnect.
+   * Id of the input that wrote this row: the `ChatInput.client_msg_id` on a
+   * user row (a host-minted UUID when the input carried none), the tap's
+   * `client_command_id` on a UI-action row. A client retires the optimistic
+   * bubble it sent under that id when a window carries the row.
    */
   @field:WireField(
     tag = 8,
@@ -109,7 +113,8 @@ public class ChatWindowEntry(
   )
   public val client_msg_id: String? = null,
   /**
-   * Turn lifecycle status.
+   * Set on a UI-action row once its command settles (COMPLETED / FAILED) and
+   * on a user row whose turn ended without success; unset on every other row.
    */
   @field:WireField(
     tag = 9,
@@ -149,7 +154,8 @@ public class ChatWindowEntry(
   )
   public val origin_device_id: String? = null,
   /**
-   * Thread kind. Unset == CHAT.
+   * Not set by this host: a dev thread's rows travel on the thread's own
+   * `edit:<draftId>` scope, so the scope already names the thread.
    */
   @field:WireField(
     tag = 13,
@@ -160,7 +166,7 @@ public class ChatWindowEntry(
   unknownFields: ByteString = ByteString.EMPTY,
 ) : AndroidMessage<ChatWindowEntry, Nothing>(ADAPTER, unknownFields) {
   /**
-   * Parsed tool_calls bag if present. Free-form per server.
+   * Not set by this host: tool activity is not projected into the chat log.
    */
   @field:WireField(
     tag = 7,

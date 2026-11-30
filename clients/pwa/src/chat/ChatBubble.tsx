@@ -21,6 +21,11 @@ export function ChatBubble({ message, onPlayAudio }: ChatBubbleProps) {
     <div className={rowClass}>
       <div className={bubbleClass + stateClass}>
         <div className={styles.text}>{message.text}</div>
+        {message.failureReason && (
+          <div className={styles.failure} role="status">
+            {message.failureReason}
+          </div>
+        )}
         <div className={styles.footer}>
           <span className={styles.time}>{formatTime(message.timestamp)}</span>
           {!isUser && onPlayAudio && message.text && (

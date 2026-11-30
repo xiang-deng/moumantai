@@ -13,7 +13,7 @@
 
 /* Struct definitions */
 /* Action carried inside every interactive component. The dispatcher resolves
- `{path: "..."}` placeholders in `args` and sends an `InvokeToolMsg`.
+ `{path: "..."}` placeholders in `args` and sends an `InvokeActionMsg`.
  `tool` is either an app-defined tool name or the framework-synthesized
  `view_<faceId>` for view steering. */
 typedef struct _moumantai_v1_Action {
@@ -25,30 +25,37 @@ typedef struct _moumantai_v1_Action {
     pb_callback_t cb_args;
     bool has_args;
     google_protobuf_Struct args;
-    /* Author-supplied prompt sent verbatim to the user when the tool reports
- missing-required args. Skips the LLM escalation turn. Absent → normal
- LLM-driven escalation. */
+    /* DEPRECATED — superseded by `ask_agent`. v1 posted this verbatim instead of
+ running the LLM escalation turn; v2's UI-action path never reads it. The
+ field stays on the wire (additive-only) so v1 clients keep parsing. */
     pb_callback_t escalation_prompt;
+    /* Author-supplied prompt when the user should talk to the agent instead of
+ a direct tool call. Replaces escalation_prompt for v2 authors. */
+    bool has_ask_agent;
+    char ask_agent[256];
 } moumantai_v1_Action;
 
-/* Sent by the client when a user action fires. The server deduplicates on
- `(conversation_id, client_request_id)`, executes the tool via the same
- `executeTool` path the agent loop uses, and broadcasts a face refresh. */
+/* RETIRED — v1's tap envelope, superseded by `InvokeActionMsg`.
+
+ The host answers `invoke_tool` with a protocol error and nothing else: there
+ is no `executeTool` path any more, dedup is per-scope on `client_command_id`
+ through a bounded tap ledger rather than `(conversation_id,
+ client_request_id)`, and nothing is "cached for 24h". The message and its
+ oneof tag stay on the wire because removing either would break parsing for a
+ client built against an older descriptor; every field below is dead. */
 typedef struct _moumantai_v1_InvokeToolMsg {
-    /* Tool to invoke. Must exist in the active app's tool registry, or be the
- synthesized `view_<faceId>` for the active app. */
+    /* Tool to invoke. */
     char tool_name[64];
     /* Tool arguments (already resolved client-side). */
     pb_callback_t cb_args;
     bool has_args;
     google_protobuf_Struct args;
-    /* Face id the action originated from (used for transcript context and
- scoping the synthesized view-tool to the right face). */
+    /* Face id the action originated from. */
     char source_face_id[64];
-    /* Client-generated UUID for idempotent dedup. Result cached for 24h. */
+    /* Client-generated UUID. `InvokeActionMsg.client_command_id` replaces it. */
     char client_request_id[64];
-    /* Forwarded from `Action.escalation_prompt`. When set, server posts this
- string instead of running the LLM escalation turn. */
+    /* Forwarded from the equally dead `Action.escalation_prompt`. v2 runs the
+ escalation turn instead of posting an author-supplied string. */
     pb_callback_t escalation_prompt;
 } moumantai_v1_InvokeToolMsg;
 
@@ -58,15 +65,16 @@ extern "C" {
 #endif
 
 /* Initializer values for message structs */
-#define moumantai_v1_Action_init_default         {"", {{NULL}, NULL}, false, google_protobuf_Struct_init_default, {{NULL}, NULL}}
+#define moumantai_v1_Action_init_default         {"", {{NULL}, NULL}, false, google_protobuf_Struct_init_default, {{NULL}, NULL}, false, ""}
 #define moumantai_v1_InvokeToolMsg_init_default  {"", {{NULL}, NULL}, false, google_protobuf_Struct_init_default, "", "", {{NULL}, NULL}}
-#define moumantai_v1_Action_init_zero            {"", {{NULL}, NULL}, false, google_protobuf_Struct_init_zero, {{NULL}, NULL}}
+#define moumantai_v1_Action_init_zero            {"", {{NULL}, NULL}, false, google_protobuf_Struct_init_zero, {{NULL}, NULL}, false, ""}
 #define moumantai_v1_InvokeToolMsg_init_zero     {"", {{NULL}, NULL}, false, google_protobuf_Struct_init_zero, "", "", {{NULL}, NULL}}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define moumantai_v1_Action_tool_tag             1
 #define moumantai_v1_Action_args_tag             2
 #define moumantai_v1_Action_escalation_prompt_tag 3
+#define moumantai_v1_Action_ask_agent_tag        4
 #define moumantai_v1_InvokeToolMsg_tool_name_tag 1
 #define moumantai_v1_InvokeToolMsg_args_tag      2
 #define moumantai_v1_InvokeToolMsg_source_face_id_tag 3
@@ -77,7 +85,8 @@ extern "C" {
 #define moumantai_v1_Action_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   tool,              1) \
 X(a, STATIC,   OPTIONAL, MSG_W_CB, args,              2) \
-X(a, CALLBACK, OPTIONAL, STRING,   escalation_prompt,   3)
+X(a, CALLBACK, OPTIONAL, STRING,   escalation_prompt,   3) \
+X(a, STATIC,   OPTIONAL, STRING,   ask_agent,         4)
 #define moumantai_v1_Action_CALLBACK pb_default_field_callback
 #define moumantai_v1_Action_DEFAULT NULL
 #define moumantai_v1_Action_args_MSGTYPE google_protobuf_Struct

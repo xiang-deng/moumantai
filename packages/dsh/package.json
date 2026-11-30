@@ -1,0 +1,96 @@
+{
+  "name": "@moumantai/dsh",
+  "description": "Moumantai agent plane on DSH seams: app agents, agent binding, delegation, chat projection.",
+  "version": "0.2.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./app-agents": {
+      "types": "./lib/app-agents/index.d.ts",
+      "default": "./lib/app-agents/index.js"
+    },
+    "./agent-binding": {
+      "types": "./lib/agent-binding/index.d.ts",
+      "default": "./lib/agent-binding/index.js"
+    },
+    "./delegation": {
+      "types": "./lib/delegation/index.d.ts",
+      "default": "./lib/delegation/index.js"
+    },
+    "./chat-projection": {
+      "types": "./lib/chat-projection/index.d.ts",
+      "default": "./lib/chat-projection/index.js"
+    },
+    "./ui-actions": {
+      "types": "./lib/ui-actions/index.d.ts",
+      "default": "./lib/ui-actions/index.js"
+    },
+    "./synthesize": {
+      "types": "./lib/synthesize/index.d.ts",
+      "default": "./lib/synthesize/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "node ../../scripts/clean-lib.mjs .",
+    "prepack": "npm run clean && npm run build"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/cordis-plugin-timer": "^1.2.0",
+    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-agent-default-model": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-agent-preset-registry": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-brand": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-commands": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-scope": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session-persistence": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session-projection": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-util-values": "0.2.2-rc.5"
+  },
+  "dependencies": {
+    "@moumantai/app": "0.2.0",
+    "@moumantai/protocol": "0.2.0",
+    "@moumantai/runtime": "0.2.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@bufbuild/protobuf": "2.12.0",
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/cordis-plugin-timer": "1.2.0",
+    "@deepseek-ai/dsh-agent": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-agent-default-model": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-agent-preset": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-agent-preset-registry": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-brand": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-commands": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-scope": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session-persistence": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-session-projection": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-system-prompt": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tool-executor-native": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-util-values": "0.2.2-rc.5",
+    "@moumantai/dsh-test-llm": "0.2.0",
+    "@moumantai/test-support": "0.2.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.0.18"
+  }
+}

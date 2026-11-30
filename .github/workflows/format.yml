@@ -1,32 +1,78 @@
 name: format
 
-# The only CI workflow: a formatting gate (no build/test/deploy).
-# Runs the language formatters — Prettier/ruff/clang-format via pre-commit,
-# Kotlin via Spotless. Proto formatting is gated separately by
-# `task protocol:format-check` / `protocol:gen-check`.
+# The formatting gate: Prettier / ruff-format / clang-format plus the ruff
+# linter, and Kotlin via Spotless. It is the only GitHub workflow: build, test,
+# protocol, composition and e2e gates are local `task` runs, because the host
+# suites need the private `apps/` submodule, which the workflow token cannot
+# clone.
+#
+# `task format:check` is the single definition of the run — the same command a
+# developer types — and it is non-destructive: the checkers are pinned to
+# pre-commit's `manual` stage, the writers to its `pre-commit` stage
+# (`.pre-commit-config.yaml`). A gate that reformats the tree it is inspecting
+# cannot tell you whether the tree was already formatted.
 
 on:
   push:
-    branches: [master]
+    branches: [main, master, v2]
   pull_request:
+
+concurrency:
+  group: format-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   format-check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Prettier / ruff / clang-format (pre-commit)
-        uses: pre-commit/action@v3.0.1
-      - name: Kotlin format check (Spotless — Android)
-        run: ./gradlew :app:spotlessCheck
-        working-directory: clients/android
-      - name: Kotlin format check (Spotless — Wear OS)
-        run: ./gradlew :app:spotlessCheck
-        working-directory: clients/wear-os
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - uses: arduino/setup-task@v2
+        with:
+          version: '3.x'
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # `buf` is the npm-distributed binary pinned in
+      # `shared/protocol/package.json`, which `task protocol:format-check`
+      # invokes through `node ./node_modules/@bufbuild/buf/bin/buf`.
+      - name: Install
+        run: npm ci
+
+      # `task format:check` skips the Spotless legs when ANDROID_HOME is unset,
+      # because Gradle cannot start without an SDK and a red gate about a
+      # missing SDK says nothing about the code. CI is therefore the only place
+      # Kotlin formatting is really verified — so assert the SDK is here rather
+      # than let the leg skip itself into permanent green. The GitHub runner
+      # images ship the Android SDK preinstalled.
+      - name: Android SDK present (else the Kotlin leg would silently skip)
+        run: |
+          test -n "$ANDROID_HOME" || {
+            echo "ANDROID_HOME is unset on this runner; add android-actions/setup-android" >&2
+            exit 1
+          }
+          echo "ANDROID_HOME=$ANDROID_HOME"
+
+      - name: Formatting (Prettier / ruff / clang-format / buf / Spotless)
+        run: task format:check

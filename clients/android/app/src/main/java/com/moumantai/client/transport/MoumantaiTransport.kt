@@ -4,11 +4,9 @@ import com.moumantai.client.util.safeLog
 import com.moumantai.protocol.v1.AppListMsg
 import com.moumantai.protocol.v1.ChatHistoryMsg
 import com.moumantai.protocol.v1.ChatInput
-import com.moumantai.protocol.v1.ChatMessage
-import com.moumantai.protocol.v1.ChatUpdateMsg
-import com.moumantai.protocol.v1.ChatWindowMsg
 import com.moumantai.protocol.v1.ClientHello
 import com.moumantai.protocol.v1.ClientMessage
+import com.moumantai.protocol.v1.CloseCode
 import com.moumantai.protocol.v1.DeviceClass
 import com.moumantai.protocol.v1.DeviceProfile
 import com.moumantai.protocol.v1.DeviceShape
@@ -16,13 +14,19 @@ import com.moumantai.protocol.v1.ErrorMessage
 import com.moumantai.protocol.v1.FaceListMsg
 import com.moumantai.protocol.v1.FaceUpdateMsg
 import com.moumantai.protocol.v1.FetchOlderMsg
-import com.moumantai.protocol.v1.InvokeToolMsg
+import com.moumantai.protocol.v1.InvokeActionMsg
 import com.moumantai.protocol.v1.NavigateMsg
+import com.moumantai.protocol.v1.ProjectionDelta
+import com.moumantai.protocol.v1.ProjectionResourceKind
+import com.moumantai.protocol.v1.ProjectionSnapshot
+import com.moumantai.protocol.v1.ProjectionSnapshotRequest
 import com.moumantai.protocol.v1.ResetConversationMsg
 import com.moumantai.protocol.v1.ResetNoticeMsg
+import com.moumantai.protocol.v1.ResourceId
 import com.moumantai.protocol.v1.ServerHello
 import com.moumantai.protocol.v1.ServerMessage
 import com.moumantai.protocol.v1.UiActionEscalated
+import com.moumantai.protocol.v1.UiActionResult
 import com.moumantai.protocol.v1.ViewingMsg
 import com.moumantai.protocol.v1.VoiceState
 import com.moumantai.transport.BinaryFrame
@@ -52,7 +56,9 @@ import java.util.concurrent.TimeUnit
  * binary frame envelope. Attach a [NetworkMonitor] for immediate reconnect on
  * network restore.
  */
-class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") {
+// `open` so unit tests can substitute a recording subclass: the ViewModel
+// holds the concrete type (Wear's equivalent seam is a `Transport` interface).
+open class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") {
 
     private var ws: WebSocket? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -106,16 +112,6 @@ class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") {
 
     // -- Callbacks -----------------------------------------------------------
 
-    var onChatMessage: ((ChatMessage) -> Unit)? = null
-
-    /**
-     * Authoritative chat window for a scope. Client REPLACES its per-scope
-     * chat log with `entries` (except it preserves optimistic bubbles whose
-     * `clientMsgId` is non-null and not in `entries`). Sent in response to
-     * `viewing` and after `resetConversation`.
-     */
-    var onChatWindow: ((ChatWindowMsg) -> Unit)? = null
-
     /**
      * Older-history page in response to [sendFetchOlder]. Client should
      * prepend entries to its local cache, deduping by id.
@@ -123,15 +119,8 @@ class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") {
     var onChatHistory: ((ChatHistoryMsg) -> Unit)? = null
 
     /**
-     * Incremental turn status update for an existing chat row (pending →
-     * running; running → timed_out / failed / aborted). Assistant-row
-     * appends still arrive via [onChatMessage].
-     */
-    var onChatUpdate: ((ChatUpdateMsg) -> Unit)? = null
-
-    /**
      * Disposable notice that a scope's conversation is being reset. Arrives
-     * just before the authoritative empty [ChatWindowMsg]. The ViewModel
+     * just before the scope's fresh chat snapshot. The ViewModel
      * filters out self-originated notices (requesterSessionId == sessionId)
      * so only *other* devices surface a transient banner.
      */
@@ -166,6 +155,9 @@ class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") {
      * Not replayed on reconnect — no seq.
      */
     var onUiActionEscalated: ((UiActionEscalated) -> Unit)? = null
+    var onProjectionSnapshot: ((ProjectionSnapshot) -> Unit)? = null
+    var onProjectionDelta: ((ProjectionDelta) -> Unit)? = null
+    var onUiActionResult: ((UiActionResult) -> Unit)? = null
 
     /**
      * Invoked just before sending ClientHello so the caller can attach the
@@ -253,25 +245,82 @@ class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") {
     // -- Send helpers --------------------------------------------------------
 
     /**
-     * Invoke a tool from a face UI action. `args` must have `{path}` placeholders
-     * already resolved. `clientRequestId` enables server-side dedup on offline replay.
+     * Send one tap. `args` must have `{path}` placeholders already resolved;
+     * `clientCommandId` is what the host's tap ledger dedupes on.
+     *
+     * [actionId] is the COMPONENT id, which is what the server's face registry
+     * indexes. A tool name still resolves through a transitional fallback, but
+     * the same tool wired to two controls is two taps and only the component id
+     * tells them apart.
+     *
+     * `appId` states which app the tap belongs to, so the host does not have to
+     * infer it from the scope this socket last said it was viewing — a value
+     * another actor can move while the tap is in flight.
+     *
+     * [appBuild] is the `FaceUpdateMsg.stamp` generation the tapped screen was
+     * rendered from. Null means "no claim" — which is distinct from claiming 0,
+     * and is what a face that has not yet received a stamped update sends.
+     *
+     * [ask] is set only when the user explicitly chose to hand the tap to the
+     * agent; a tap carrying every required input should just run.
      */
-    fun sendInvokeTool(
-        toolName: String,
+    open fun sendInvokeAction(
+        actionId: String,
         args: Map<String, Any?>?,
         sourceFaceId: String,
-        clientRequestId: String,
+        clientCommandId: String,
+        appId: String,
+        appBuild: Long? = null,
+        ask: Boolean? = null,
     ) {
         sendEnvelope(
             ClientMessage(
-                invoke_tool = InvokeToolMsg(
-                    tool_name = toolName,
-                    args = args,
-                    source_face_id = sourceFaceId,
-                    client_request_id = clientRequestId,
+                invoke_action = InvokeActionMsg(
+                    face_id = sourceFaceId,
+                    action_id = actionId,
+                    client_command_id = clientCommandId,
+                    inputs = structInputs(args),
+                    app_id = appId,
+                    app_build = appBuild,
+                    ask = ask,
                 ),
             ),
         )
+    }
+
+    fun sendProjectionSnapshotRequest(scope: String) {
+        sendEnvelope(
+            ClientMessage(
+                projection_snapshot_request = ProjectionSnapshotRequest(
+                    resource = ResourceId(
+                        kind = ProjectionResourceKind.PROJECTION_RESOURCE_KIND_CHAT,
+                        scope = scope,
+                    ),
+                ),
+            ),
+        )
+    }
+
+    /**
+     * Shape resolved action args for `InvokeActionMsg.inputs`, which is a
+     * `google.protobuf.Struct` since T5.5 (Wire models one as `Map<String, *>`).
+     *
+     * Wire's `STRUCT_MAP` adapter accepts only `String`, `Double`, `Boolean`,
+     * `List`, `Map` and `null` — a Kotlin `Int` or `Long` throws at encode
+     * time. proto's `Value` has a single double number, so widening every
+     * `Number` is lossless for anything a face can carry.
+     */
+    private fun structInputs(args: Map<String, Any?>?): Map<String, *>? {
+        if (args.isNullOrEmpty()) return null
+        return args.mapValues { (_, v) -> structValue(v) }
+    }
+
+    private fun structValue(v: Any?): Any? = when (v) {
+        null, is String, is Boolean -> v
+        is Number -> v.toDouble()
+        is List<*> -> v.map { structValue(it) }
+        is Map<*, *> -> v.entries.associate { (k, value) -> k.toString() to structValue(value) }
+        else -> v.toString()
     }
 
     /**
@@ -461,7 +510,11 @@ class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") {
 
     // -- Internal: outbound envelope helper ----------------------------------
 
-    private fun sendEnvelope(envelope: ClientMessage) {
+    // `internal open` (not `private`) so unit tests can substitute a capturing
+    // override: this is the one choke point every outbound envelope passes
+    // through, so a test subclassing this method observes the real wire shape
+    // built by `sendInvokeAction`/`sendChatInput`/etc. instead of a mock of it.
+    internal open fun sendEnvelope(envelope: ClientMessage) {
         ws?.send(ClientMessage.ADAPTER.encode(envelope).toByteString())
     }
 
@@ -503,20 +556,29 @@ class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") {
             sendViewing(scopeFromNav(navIntentProvider?.invoke()))
             return
         }
-        envelope.chat?.let { msg ->
-            onChatMessage?.invoke(msg)
-            return
-        }
-        envelope.chat_window?.let { msg ->
-            onChatWindow?.invoke(msg)
-            return
-        }
+        // v2 chat is projection_snapshot / projection_delta; the host sends none
+        // of the v1 chat frames. Drop them as known variants, not "unknown".
+        envelope.chat?.let { return }
+        envelope.chat_window?.let { return }
+        envelope.chat_update?.let { return }
+        // chat_history is NOT a leftover: it is the reply to a fetch_older this
+        // client sent. Dropping it here is what made "load older messages" dead
+        // on every Kotlin client — the request went out and the page was thrown
+        // away before the ViewModel ever saw it.
         envelope.chat_history?.let { msg ->
             onChatHistory?.invoke(msg)
             return
         }
-        envelope.chat_update?.let { msg ->
-            onChatUpdate?.invoke(msg)
+        envelope.projection_snapshot?.let { msg ->
+            onProjectionSnapshot?.invoke(msg)
+            return
+        }
+        envelope.projection_delta?.let { msg ->
+            onProjectionDelta?.invoke(msg)
+            return
+        }
+        envelope.ui_action_result?.let { msg ->
+            onUiActionResult?.invoke(msg)
             return
         }
         envelope.reset_notice?.let { msg ->
@@ -580,10 +642,16 @@ class MoumantaiTransport(private val serverUrl: String = "ws://10.0.2.2:3000") {
     companion object {
         const val PROTO_SUBPROTOCOL = "moumantai.v1.proto"
 
-        /** WebSocket close codes surfaced by the Moumantai server. */
-        const val CLOSE_UNKNOWN_SESSION = 4003
-        const val CLOSE_SESSION_IN_USE = 4004
-        const val CLOSE_PAIRING_REQUIRED = 4008
+        /**
+         * The one close code this client reacts to, from the generated enum.
+         *
+         * Three were hand-declared here as integer literals under a comment
+         * claiming they were "the codes the server surfaces" — two of which
+         * nothing read, while the server actually sends six. `CloseCode.kt` is
+         * generated from the same `.proto` the server encodes from, and is the
+         * only definition that cannot drift from it.
+         */
+        val CLOSE_PAIRING_REQUIRED = CloseCode.CLOSE_CODE_PAIRING_REQUIRED.value
 
         /** Fixed retry cadence while waiting for pairing approval (ms). */
         const val PAIRING_RETRY_MS = 4_000L

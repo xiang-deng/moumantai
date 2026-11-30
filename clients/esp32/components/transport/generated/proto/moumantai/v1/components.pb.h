@@ -192,9 +192,11 @@ typedef struct _moumantai_v1_CardComponent {
     bool has_action;
     moumantai_v1_Action action;
     /* Visual weight: 'standard' (default) | 'elevated'. */
-    pb_callback_t emphasis;
+    bool has_emphasis;
+    char emphasis[32];
     /* Semantic color role: 'default' (neutral) | 'accent' | 'warning' | 'error' | 'info'. */
-    pb_callback_t tone;
+    bool has_tone;
+    char tone[32];
     bool has_modifier;
     moumantai_v1_Modifier modifier;
 } moumantai_v1_CardComponent;
@@ -284,10 +286,12 @@ typedef struct _moumantai_v1_ButtonComponent {
     bool has_action;
     moumantai_v1_Action action;
     /* Visual weight: 'primary' | 'standard' (default) | 'quiet'. */
-    pb_callback_t emphasis;
+    bool has_emphasis;
+    char emphasis[32];
     /* Semantic color role: 'default' (primary family) | 'accent' | 'warning' |
  'error' | 'info'. */
-    pb_callback_t tone;
+    bool has_tone;
+    char tone[32];
     bool has_modifier;
     moumantai_v1_Modifier modifier;
 } moumantai_v1_ButtonComponent;
@@ -301,7 +305,8 @@ typedef struct _moumantai_v1_FabComponent {
     bool has_label;
     moumantai_v1_DynamicString label;
     /* Size token: 'small' | 'regular' (default) | 'extended'. */
-    pb_callback_t size;
+    bool has_size;
+    char size[32];
     /* Click action. */
     bool has_action;
     moumantai_v1_Action action;
@@ -328,7 +333,8 @@ typedef struct _moumantai_v1_ChipComponent {
     bool has_action;
     moumantai_v1_Action action;
     /* Semantic color role: 'default' (neutral) | 'accent' | 'warning' | 'error'. */
-    pb_callback_t tone;
+    bool has_tone;
+    char tone[32];
     bool has_modifier;
     moumantai_v1_Modifier modifier;
 } moumantai_v1_ChipComponent;
@@ -645,13 +651,13 @@ extern "C" {
 #define moumantai_v1_DividerComponent_init_default {false, 0, false, "", false, moumantai_v1_Modifier_init_default}
 #define moumantai_v1_ColumnComponent_init_default {0, {"", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""}, false, 0, false, "", false, "", false, moumantai_v1_Modifier_init_default}
 #define moumantai_v1_RowComponent_init_default   {0, {"", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""}, false, 0, false, "", false, "", false, moumantai_v1_Modifier_init_default}
-#define moumantai_v1_CardComponent_init_default  {0, {"", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""}, false, moumantai_v1_Action_init_default, {{NULL}, NULL}, {{NULL}, NULL}, false, moumantai_v1_Modifier_init_default}
+#define moumantai_v1_CardComponent_init_default  {0, {"", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""}, false, moumantai_v1_Action_init_default, false, "", false, "", false, moumantai_v1_Modifier_init_default}
 #define moumantai_v1_BoxComponent_init_default   {0, {"", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""}, false, "", 0, {"", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""}, false, moumantai_v1_Modifier_init_default}
 #define moumantai_v1_ScaffoldComponent_init_default {false, "", false, "", false, "", false, _moumantai_v1_BodyKind_MIN, false, moumantai_v1_Modifier_init_default}
 #define moumantai_v1_TopBarComponent_init_default {false, moumantai_v1_DynamicString_init_default, false, moumantai_v1_Action_init_default, 0, {"", "", "", "", "", "", "", ""}, false, moumantai_v1_Modifier_init_default}
-#define moumantai_v1_ButtonComponent_init_default {false, moumantai_v1_DynamicString_init_default, false, moumantai_v1_DynamicString_init_default, false, moumantai_v1_DynamicBool_init_default, false, moumantai_v1_Action_init_default, {{NULL}, NULL}, {{NULL}, NULL}, false, moumantai_v1_Modifier_init_default}
-#define moumantai_v1_FabComponent_init_default   {false, moumantai_v1_DynamicString_init_default, false, moumantai_v1_DynamicString_init_default, {{NULL}, NULL}, false, moumantai_v1_Action_init_default, false, moumantai_v1_Modifier_init_default}
-#define moumantai_v1_ChipComponent_init_default  {false, moumantai_v1_DynamicString_init_default, false, moumantai_v1_DynamicString_init_default, false, moumantai_v1_DynamicBool_init_default, false, moumantai_v1_Action_init_default, {{NULL}, NULL}, false, moumantai_v1_Modifier_init_default}
+#define moumantai_v1_ButtonComponent_init_default {false, moumantai_v1_DynamicString_init_default, false, moumantai_v1_DynamicString_init_default, false, moumantai_v1_DynamicBool_init_default, false, moumantai_v1_Action_init_default, false, "", false, "", false, moumantai_v1_Modifier_init_default}
+#define moumantai_v1_FabComponent_init_default   {false, moumantai_v1_DynamicString_init_default, false, moumantai_v1_DynamicString_init_default, false, "", false, moumantai_v1_Action_init_default, false, moumantai_v1_Modifier_init_default}
+#define moumantai_v1_ChipComponent_init_default  {false, moumantai_v1_DynamicString_init_default, false, moumantai_v1_DynamicString_init_default, false, moumantai_v1_DynamicBool_init_default, false, moumantai_v1_Action_init_default, false, "", false, moumantai_v1_Modifier_init_default}
 #define moumantai_v1_TextFieldComponent_init_default {false, moumantai_v1_DynamicString_init_default, false, "", false, "", false, "", false, 0, false, moumantai_v1_Modifier_init_default}
 #define moumantai_v1_CheckBoxComponent_init_default {false, moumantai_v1_DynamicString_init_default, false, moumantai_v1_DynamicBool_init_default, false, moumantai_v1_Action_init_default, false, moumantai_v1_Modifier_init_default}
 #define moumantai_v1_SwitchComponent_init_default {false, moumantai_v1_DynamicString_init_default, false, moumantai_v1_DynamicBool_init_default, false, moumantai_v1_Action_init_default, false, moumantai_v1_Modifier_init_default}
@@ -678,13 +684,13 @@ extern "C" {
 #define moumantai_v1_DividerComponent_init_zero  {false, 0, false, "", false, moumantai_v1_Modifier_init_zero}
 #define moumantai_v1_ColumnComponent_init_zero   {0, {"", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""}, false, 0, false, "", false, "", false, moumantai_v1_Modifier_init_zero}
 #define moumantai_v1_RowComponent_init_zero      {0, {"", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""}, false, 0, false, "", false, "", false, moumantai_v1_Modifier_init_zero}
-#define moumantai_v1_CardComponent_init_zero     {0, {"", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""}, false, moumantai_v1_Action_init_zero, {{NULL}, NULL}, {{NULL}, NULL}, false, moumantai_v1_Modifier_init_zero}
+#define moumantai_v1_CardComponent_init_zero     {0, {"", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""}, false, moumantai_v1_Action_init_zero, false, "", false, "", false, moumantai_v1_Modifier_init_zero}
 #define moumantai_v1_BoxComponent_init_zero      {0, {"", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""}, false, "", 0, {"", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""}, false, moumantai_v1_Modifier_init_zero}
 #define moumantai_v1_ScaffoldComponent_init_zero {false, "", false, "", false, "", false, _moumantai_v1_BodyKind_MIN, false, moumantai_v1_Modifier_init_zero}
 #define moumantai_v1_TopBarComponent_init_zero   {false, moumantai_v1_DynamicString_init_zero, false, moumantai_v1_Action_init_zero, 0, {"", "", "", "", "", "", "", ""}, false, moumantai_v1_Modifier_init_zero}
-#define moumantai_v1_ButtonComponent_init_zero   {false, moumantai_v1_DynamicString_init_zero, false, moumantai_v1_DynamicString_init_zero, false, moumantai_v1_DynamicBool_init_zero, false, moumantai_v1_Action_init_zero, {{NULL}, NULL}, {{NULL}, NULL}, false, moumantai_v1_Modifier_init_zero}
-#define moumantai_v1_FabComponent_init_zero      {false, moumantai_v1_DynamicString_init_zero, false, moumantai_v1_DynamicString_init_zero, {{NULL}, NULL}, false, moumantai_v1_Action_init_zero, false, moumantai_v1_Modifier_init_zero}
-#define moumantai_v1_ChipComponent_init_zero     {false, moumantai_v1_DynamicString_init_zero, false, moumantai_v1_DynamicString_init_zero, false, moumantai_v1_DynamicBool_init_zero, false, moumantai_v1_Action_init_zero, {{NULL}, NULL}, false, moumantai_v1_Modifier_init_zero}
+#define moumantai_v1_ButtonComponent_init_zero   {false, moumantai_v1_DynamicString_init_zero, false, moumantai_v1_DynamicString_init_zero, false, moumantai_v1_DynamicBool_init_zero, false, moumantai_v1_Action_init_zero, false, "", false, "", false, moumantai_v1_Modifier_init_zero}
+#define moumantai_v1_FabComponent_init_zero      {false, moumantai_v1_DynamicString_init_zero, false, moumantai_v1_DynamicString_init_zero, false, "", false, moumantai_v1_Action_init_zero, false, moumantai_v1_Modifier_init_zero}
+#define moumantai_v1_ChipComponent_init_zero     {false, moumantai_v1_DynamicString_init_zero, false, moumantai_v1_DynamicString_init_zero, false, moumantai_v1_DynamicBool_init_zero, false, moumantai_v1_Action_init_zero, false, "", false, moumantai_v1_Modifier_init_zero}
 #define moumantai_v1_TextFieldComponent_init_zero {false, moumantai_v1_DynamicString_init_zero, false, "", false, "", false, "", false, 0, false, moumantai_v1_Modifier_init_zero}
 #define moumantai_v1_CheckBoxComponent_init_zero {false, moumantai_v1_DynamicString_init_zero, false, moumantai_v1_DynamicBool_init_zero, false, moumantai_v1_Action_init_zero, false, moumantai_v1_Modifier_init_zero}
 #define moumantai_v1_SwitchComponent_init_zero   {false, moumantai_v1_DynamicString_init_zero, false, moumantai_v1_DynamicBool_init_zero, false, moumantai_v1_Action_init_zero, false, moumantai_v1_Modifier_init_zero}
@@ -913,15 +919,15 @@ X(a, STATIC,   OPTIONAL, INT32,    vertical,          6)
 #define moumantai_v1_ComponentDef_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   id,                1) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (component,text,component.text),  10) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (component,icon,component.icon),  11) \
+X(a, STATIC,   ONEOF,    MSG_W_CB, (component,icon,component.icon),  11) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (component,image,component.image),  12) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (component,divider,component.divider),  13) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (component,column,component.column),  20) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (component,row,component.row),  21) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (component,card,component.card),  22) \
+X(a, STATIC,   ONEOF,    MSG_W_CB, (component,card,component.card),  22) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (component,box,component.box),  23) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (component,scaffold,component.scaffold),  30) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (component,top_bar,component.top_bar),  31) \
+X(a, STATIC,   ONEOF,    MSG_W_CB, (component,top_bar,component.top_bar),  31) \
 X(a, STATIC,   ONEOF,    MSG_W_CB, (component,button,component.button),  40) \
 X(a, STATIC,   ONEOF,    MSG_W_CB, (component,chip,component.chip),  41) \
 X(a, STATIC,   ONEOF,    MSG_W_CB, (component,fab,component.fab),  42) \
@@ -934,7 +940,7 @@ X(a, STATIC,   ONEOF,    MSG_W_CB, (component,select,component.select),  55) \
 X(a, STATIC,   ONEOF,    MSG_W_CB, (component,date_time_input,component.date_time_input),  56) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (component,list,component.list),  60) \
 X(a, STATIC,   ONEOF,    MSG_W_CB, (component,list_item,component.list_item),  61) \
-X(a, STATIC,   ONEOF,    MESSAGE,  (component,modal,component.modal),  71) \
+X(a, STATIC,   ONEOF,    MSG_W_CB, (component,modal,component.modal),  71) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (component,progress_ring,component.progress_ring),  72) \
 X(a, STATIC,   ONEOF,    MESSAGE,  (component,progress_bar,component.progress_bar),  73)
 #define moumantai_v1_ComponentDef_CALLBACK NULL
@@ -1031,10 +1037,10 @@ X(a, STATIC,   OPTIONAL, MESSAGE,  modifier,        200)
 #define moumantai_v1_CardComponent_FIELDLIST(X, a) \
 X(a, STATIC,   REPEATED, STRING,   children,          1) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  action,            3) \
-X(a, CALLBACK, OPTIONAL, STRING,   emphasis,          4) \
-X(a, CALLBACK, OPTIONAL, STRING,   tone,              5) \
+X(a, STATIC,   OPTIONAL, STRING,   emphasis,          4) \
+X(a, STATIC,   OPTIONAL, STRING,   tone,              5) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  modifier,        200)
-#define moumantai_v1_CardComponent_CALLBACK pb_default_field_callback
+#define moumantai_v1_CardComponent_CALLBACK NULL
 #define moumantai_v1_CardComponent_DEFAULT NULL
 #define moumantai_v1_CardComponent_action_MSGTYPE moumantai_v1_Action
 #define moumantai_v1_CardComponent_modifier_MSGTYPE moumantai_v1_Modifier
@@ -1074,10 +1080,10 @@ X(a, STATIC,   OPTIONAL, MESSAGE,  text,              1) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  icon,              3) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  enabled,           4) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  action,            5) \
-X(a, CALLBACK, OPTIONAL, STRING,   emphasis,          6) \
-X(a, CALLBACK, OPTIONAL, STRING,   tone,              7) \
+X(a, STATIC,   OPTIONAL, STRING,   emphasis,          6) \
+X(a, STATIC,   OPTIONAL, STRING,   tone,              7) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  modifier,        200)
-#define moumantai_v1_ButtonComponent_CALLBACK pb_default_field_callback
+#define moumantai_v1_ButtonComponent_CALLBACK NULL
 #define moumantai_v1_ButtonComponent_DEFAULT NULL
 #define moumantai_v1_ButtonComponent_text_MSGTYPE moumantai_v1_DynamicString
 #define moumantai_v1_ButtonComponent_icon_MSGTYPE moumantai_v1_DynamicString
@@ -1088,10 +1094,10 @@ X(a, STATIC,   OPTIONAL, MESSAGE,  modifier,        200)
 #define moumantai_v1_FabComponent_FIELDLIST(X, a) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  icon,              1) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  label,             2) \
-X(a, CALLBACK, OPTIONAL, STRING,   size,              3) \
+X(a, STATIC,   OPTIONAL, STRING,   size,              3) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  action,            4) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  modifier,        200)
-#define moumantai_v1_FabComponent_CALLBACK pb_default_field_callback
+#define moumantai_v1_FabComponent_CALLBACK NULL
 #define moumantai_v1_FabComponent_DEFAULT NULL
 #define moumantai_v1_FabComponent_icon_MSGTYPE moumantai_v1_DynamicString
 #define moumantai_v1_FabComponent_label_MSGTYPE moumantai_v1_DynamicString
@@ -1103,9 +1109,9 @@ X(a, STATIC,   OPTIONAL, MESSAGE,  label,             1) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  icon,              2) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  selected,          3) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  action,            5) \
-X(a, CALLBACK, OPTIONAL, STRING,   tone,              6) \
+X(a, STATIC,   OPTIONAL, STRING,   tone,              6) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  modifier,        200)
-#define moumantai_v1_ChipComponent_CALLBACK pb_default_field_callback
+#define moumantai_v1_ChipComponent_CALLBACK NULL
 #define moumantai_v1_ChipComponent_DEFAULT NULL
 #define moumantai_v1_ChipComponent_label_MSGTYPE moumantai_v1_DynamicString
 #define moumantai_v1_ChipComponent_icon_MSGTYPE moumantai_v1_DynamicString
@@ -1356,11 +1362,9 @@ extern const pb_msgdesc_t moumantai_v1_ModalComponent_msg;
 #define moumantai_v1_ModalComponent_fields &moumantai_v1_ModalComponent_msg
 
 /* Maximum encoded size of messages (where known) */
-/* moumantai_v1_ComponentDef_size depends on runtime parameters */
-/* moumantai_v1_CardComponent_size depends on runtime parameters */
-/* moumantai_v1_ButtonComponent_size depends on runtime parameters */
-/* moumantai_v1_FabComponent_size depends on runtime parameters */
-/* moumantai_v1_ChipComponent_size depends on runtime parameters */
+#if defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size)
+union moumantai_v1_ComponentDef_component_size_union {char f11[(1930 + moumantai_v1_Action_size)]; char f22[(3032 + moumantai_v1_Action_size)]; char f31[(1923 + moumantai_v1_Action_size)]; char f40[(2119 + moumantai_v1_Action_size)]; char f41[(2086 + moumantai_v1_Action_size)]; char f42[(1953 + moumantai_v1_Action_size)]; char f51[(1536 + moumantai_v1_Action_size)]; char f52[(1536 + moumantai_v1_Action_size)]; char f53[(1111 + moumantai_v1_Action_size)]; char f54[(2059 + moumantai_v1_Action_size)]; char f55[(5730 + moumantai_v1_Action_size)]; char f56[(1501 + moumantai_v1_Action_size)]; char f61[(2502 + moumantai_v1_Action_size)]; char f71[(3099 + moumantai_v1_Action_size)]; char f0[3034];};
+#endif
 #define moumantai_v1_BoxComponent_size           2202
 #define moumantai_v1_ColumnComponent_size        3030
 #define moumantai_v1_Dimension_size              68
@@ -1379,10 +1383,17 @@ extern const pb_msgdesc_t moumantai_v1_ModalComponent_msg;
 #define moumantai_v1_SelectOptions_size          4259
 #define moumantai_v1_TextComponent_size          1554
 #define moumantai_v1_TextFieldComponent_size     1620
+#if defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size) && defined(moumantai_v1_Action_size)
+#define moumantai_v1_ComponentDef_size           (65 + sizeof(union moumantai_v1_ComponentDef_component_size_union))
+#endif
 #if defined(moumantai_v1_Action_size)
 #define MOUMANTAI_V1_MOUMANTAI_V1_COMPONENTS_PB_H_MAX_SIZE moumantai_v1_SelectComponent_size
+#define moumantai_v1_ButtonComponent_size        (2112 + moumantai_v1_Action_size)
+#define moumantai_v1_CardComponent_size          (3025 + moumantai_v1_Action_size)
 #define moumantai_v1_CheckBoxComponent_size      (1529 + moumantai_v1_Action_size)
+#define moumantai_v1_ChipComponent_size          (2079 + moumantai_v1_Action_size)
 #define moumantai_v1_DateTimeInputComponent_size (1494 + moumantai_v1_Action_size)
+#define moumantai_v1_FabComponent_size           (1946 + moumantai_v1_Action_size)
 #define moumantai_v1_IconComponent_size          (1924 + moumantai_v1_Action_size)
 #define moumantai_v1_ListItemComponent_size      (2495 + moumantai_v1_Action_size)
 #define moumantai_v1_ModalComponent_size         (3092 + moumantai_v1_Action_size)

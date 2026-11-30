@@ -6,9 +6,18 @@
 the Moumantai WebSocket wire protocol: lifecycle messages, the 25-component UI
 vocabulary, action dispatch primitives, and every shared enum. Language bindings
 for TypeScript / Kotlin / C are generated and committed to git. Two small
-hand-written modules sit alongside the generated bindings: `scope.ts` (three
-scope-string helpers for internal keys that never cross the wire) and
-`binary-frame.ts` (parse/encode helpers for the binary-frame envelope).
+hand-written modules sit alongside the generated bindings and are the package's
+only non-generated surface: `scope.ts` (`HOME_SCOPE`, `scopeToAppId`,
+`appIdToScope`, `editScope`, `scopeToDraftId`, `parseScope`,
+`isScope`) and `binary-frame.ts` (parse/encode helpers for the binary-frame
+envelope). A scope is `'home'`, `'app:<kebab-id>'` or `'edit:<draftId>'` (a
+lowercase UUID; a draft's dev conversation, which a device chats in but never
+views). Scope strings **do** cross the wire — `ViewingMsg.scope` and
+`ResetConversationMsg.scope` are both scope strings typed as `string` — which is
+why `parseScope` exists: it is the one parser a wire string goes through, strict
+rather than coercing, so `'spend-tracker'` is refused instead of repaired into
+`'app:spend-tracker'`. Which parsed scopes a given message may carry is the
+consumer's rule, not the parser's.
 
 ## Layout
 
@@ -23,13 +32,15 @@ shared/protocol/
 │       ├── chat.proto              ChatMessage / ChatWindow / VoiceState / Audio + Image chunk headers
 │       ├── apps.proto              AppList / FaceList / FaceUpdate / Navigate / Viewing
 │       ├── drafts.proto            DraftSummary / DraftStateChanged + preview / reload / promote / discard / turn-cancel requests
+│       ├── stamp.proto             Stamp (leaf type; breaks the chat ↔ projection import cycle)
+│       ├── projection.proto        ResourceId / snapshot + delta (typed `payload` oneof) / ChatSnapshot / ChatDelta / InvokeActionMsg / UiActionResult
 │       ├── components.proto        ComponentDef oneof + 25 typed components
-│       ├── actions.proto           ActionDef + LocalOp variants + Condition + RepeatConfig
+│       ├── actions.proto           Action (tool + args + ask_agent) + InvokeToolMsg (retired)
 │       ├── dynamic.proto           DynamicString / DynamicBool / DynamicInt32 / DynamicDouble
 │       ├── enums.proto             every shared enum
 │       └── nanopb.options          per-field max_size constraints for ESP32
 ├── src/
-│   ├── scope.ts                    ← three scope-string helpers
+│   ├── scope.ts                    ← scope constructor + parser (parseScope/isScope)
 │   ├── binary-frame.ts             ← parse/encode binary frames (proto headers)
 │   ├── index.ts                    ← re-exports above; `./generated/moumantai/v1` via package exports
 │   └── generated/moumantai/v1/        ← protobuf-es output (committed)
@@ -42,52 +53,63 @@ shared/protocol/
 
 Generated outputs in **other workspaces**:
 
-| Path | Generator |
-|---|---|
-| `shared/protocol/src/generated/moumantai/v1/*.ts` | `buf generate` (protobuf-es); package = `moumantai.v1` |
-| `clients/android/app/src/main/java/com/moumantai/protocol/v1/*.kt` | Wire Gradle plugin; package = `com.moumantai.protocol.v1` (via `option java_package`) |
-| `clients/wear-os/app/src/main/java/com/moumantai/protocol/v1/*.kt` | Wire Gradle plugin; package = `com.moumantai.protocol.v1` |
-| `clients/esp32/components/transport/generated/proto/moumantai/v1/*.{pb.h,pb.c}` | `nanopb_generator.py`; types prefixed `moumantai_v1_*` |
+| Path                                                                            | Generator                                                                             |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `shared/protocol/src/generated/moumantai/v1/*.ts`                               | `buf generate` (protobuf-es); package = `moumantai.v1`                                |
+| `clients/android/app/src/main/java/com/moumantai/protocol/v1/*.kt`              | Wire Gradle plugin; package = `com.moumantai.protocol.v1` (via `option java_package`) |
+| `clients/wear-os/app/src/main/java/com/moumantai/protocol/v1/*.kt`              | Wire Gradle plugin; package = `com.moumantai.protocol.v1`                             |
+| `clients/esp32/components/transport/generated/proto/moumantai/v1/*.{pb.h,pb.c}` | `nanopb_generator.py`; types prefixed `moumantai_v1_*`                                |
 
 **Per-language package naming:** every `.proto` declares `package moumantai.v1;` (TS + C) and `option java_package = "com.moumantai.protocol.v1";` (Kotlin, consumed by Wire). Standard protobuf multi-language pattern.
 
-Every generated file carries the leading line
-`// AUTO-GENERATED from shared/protocol/proto/ — do not hand-edit`.
+The TypeScript and C outputs (and the design-system codegen) carry the leading
+line `// AUTO-GENERATED from shared/protocol/proto/ — do not hand-edit`. The two
+Kotlin trees deliberately do **not**: Wire writes its own
+`// Code generated by Wire protocol buffer compiler, do not edit.` header, and
+stamping a second one on top was pure churn. A missing `AUTO-GENERATED` line on
+a `.kt` is expected, not drift.
 
 ## Workflow
 
 ```
 1. Edit a .proto file under shared/protocol/proto/moumantai/v1/
-2. task protocol:gen           ← regenerate all 4 language outputs
-3. Review the diff             ← TS / Kotlin / C should all change in lockstep
-4. task protocol:lint          ← STANDARD-rules enforcement
-5. task protocol:test-cross-language   ← TS + Kotlin byte-equality
-6. task <client>:build / typecheck     ← consumers compile cleanly
-7. Commit .proto + generated files together
+2. Bound every new variable-length field in nanopb.options (rule 10)
+3. task protocol:gen           ← regenerate all 4 language outputs
+4. Review the diff             ← TS / Kotlin / C should all change in lockstep
+5. task protocol:lint + task protocol:format-check
+6. task protocol:test-cross-language   ← TS + Kotlin byte-equality
+7. task protocol:lint-coverage --strict ← no renderer silently drops the field
+8. task <client>:build / typecheck     ← consumers compile cleanly
+9. Commit .proto + generated files together
 ```
 
-`task protocol:gen-check` (run from CI) re-runs codegen and diffs against the
-working tree; nonzero exit on any drift.
+The full pre-merge list (10 checks, including the design-system and layout
+gates) lives in [`CLAUDE.md`](./CLAUDE.md).
+
+`task protocol:gen-check` (a pre-merge gate) runs codegen into a temp directory and
+diffs it against the working tree, which it never writes; nonzero exit on any
+drift, including a generated file no `.proto` produces any more. `task protocol:gen`
+mirrors the same staged output into the tree and deletes such stale files.
 
 ## Available tasks
 
-| Task | Effect |
-|---|---|
-| `task protocol:gen` | Regenerate every language binding (TS + ESP32 C + Android Kotlin + Wear Kotlin) |
-| `task protocol:gen-fast` | TS + C only (skip Wire/Gradle for fast iteration) |
-| `task protocol:gen-check` | Fail if any committed generated output is stale |
-| `task protocol:lint` | `buf lint` over `proto/` (STANDARD rules) |
-| `task protocol:format` | `buf format -w` (canonical .proto formatting) |
-| `task protocol:format-check` | Fail if any .proto is non-canonical |
-| `task protocol:breaking` | `buf breaking` against master (additive-only enforcement) |
-| `task protocol:test-cross-language` | TS / Android Kotlin / Wear Kotlin all round-trip every fixture; assert byte-identical |
+| Task                                | Effect                                                                                              |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `task protocol:gen`                 | Regenerate every language binding (TS + ESP32 C + Android Kotlin + Wear Kotlin)                     |
+| `task protocol:gen-fast`            | TS + C only (skip Wire/Gradle for fast iteration)                                                   |
+| `task protocol:gen-check`           | Fail if any committed generated output is stale                                                     |
+| `task protocol:lint`                | `buf lint` over `proto/` (STANDARD rules)                                                           |
+| `task protocol:format`              | `buf format -w` (canonical .proto formatting)                                                       |
+| `task protocol:format-check`        | Fail if any .proto is non-canonical                                                                 |
+| `task protocol:breaking`            | `buf breaking` against master (additive-only enforcement)                                           |
+| `task protocol:test-cross-language` | TS / Android Kotlin / Wear Kotlin all round-trip every fixture; assert byte-identical               |
 | `task protocol:test-form-semantics` | Cross-client conformance for `$form` ↔ tool-param contract — see [`FORM_SCOPE.md`](./FORM_SCOPE.md) |
-| `task protocol:typecheck` | TypeScript no-emit check over the protocol workspace |
+| `task protocol:typecheck`           | TypeScript no-emit check over the protocol workspace                                                |
 
 ## `$form` scope contract
 
 The cross-client runtime type contract for input components (what each
-renderer writes into `$form`, how the server coerces it to typed tool
+renderer writes into `$form`, how the host coerces it to typed tool
 params) lives in [`FORM_SCOPE.md`](./FORM_SCOPE.md). Conformance:
 `task protocol:test-form-semantics`.
 
@@ -101,10 +123,19 @@ params) lives in [`FORM_SCOPE.md`](./FORM_SCOPE.md). Conformance:
    - `ClientMessage.payload` and `ServerMessage.payload` may grow with new message types; existing tags must never change.
 5. **Field naming on the wire is `snake_case`.** Codegen translates per-language (protobuf-es → lowerCamelCase JSON, Wire → auto jsonName, nanopb → proto3 JSON). **No manual `[json_name = ...]` overrides** — all four languages align automatically.
 6. **Enums use proto-style `SCREAMING_SNAKE_CASE` values prefixed with the enum name** (`TURN_STATUS_COMPLETED`, `CHAT_ROLE_ASSISTANT`). The `0` value is always the explicit `*_UNSPECIFIED` sentinel.
-7. **No enum for LLM-authored values.** Closed enums only for protocol-controlled values: DeviceClass, DeviceShape, SizeClass, TurnStatus, ChatRole, VoiceStateValue, AudioFormat, ProtocolErrorCode, CloseCode, BinaryFrameType, BodyKind. Styling values (typography, font_weight, text_align, variant, image fit, alignments, keyboard_type, picker mode, progress variant, color, spacing) and MIME types are free-form `string` so plugin apps + LLM-authored faces can use bespoke values without a schema bump.
+7. **No enum for LLM-authored values.** Closed enums only for protocol-controlled values: DeviceClass, DeviceShape, SizeClass, TurnStatus, ChatRole, VoiceStateValue, AudioFormat, ProtocolErrorCode, CloseCode, BinaryFrameType, BodyKind, UiActionStatus. Styling values (typography, font_weight, text_align, variant, image fit, alignments, keyboard_type, picker mode, progress variant, color, spacing) and MIME types are free-form `string` so plugin apps + LLM-authored faces can use bespoke values without a schema bump.
 8. **`repeated` of scalars / enums must be marked `[packed = true]`.** Wire's Kotlin codegen defaults to non-packed; protobuf-es follows the proto3 default of packed. Forcing `[packed = true]` keeps the wire form identical across all four languages. `buf lint` does not catch this; cross-language fixture round-trip does.
 9. **Kotlin reverse-domain via `option java_package`.** Every `.proto` declares `option java_package = "com.moumantai.protocol.v1";`. Wire emits Kotlin at that package; protobuf-es and nanopb ignore it.
-10. **Layout-default resolution is catalog-driven, not heuristic.** When a component's `Modifier.width` / `Modifier.height` is unset, the renderer MUST resolve the size by calling the generated `resolveChildWidth` / `resolveChildHeight` from the design-system catalog (`shared/protocol/design-system/design-system.yaml`'s `layout:` block). Renderers MUST NOT pattern-match face structure or invent width-fill rules in component code. Conformance: `task test-layout-resolution`. Adding a new component to `ComponentDef.component` requires a `layout.components.<Name>` row; codegen fails closed if missing.
+10. **Every variable-length field needs an ESP32 bound.** A new `string` / `bytes` / `repeated` field on a message the firmware decodes must get a `max_size` / `max_count` / `submsg_callback` line in `proto/moumantai/v1/nanopb.options` — or a commented line there stating why the panel skips it. Unbound variable-length fields generate as `pb_callback_t`; with no callback installed, nanopb drops them silently on decode and the field is dead on ESP32 with no error anywhere. A bound is a buffer size, not a wire limit: the firmware's `wire_clamp` cuts a longer string (or a longer static array) to fit rather than letting nanopb fail the whole frame, so an id must be bounded to hold the host's real ids whole — a cut id matches nothing. `task protocol:lint-coverage --strict` covers the renderer half of the same failure class; this rule covers the decode half.
+11. **Typed projection payloads, numbered above the envelope fields.** `ProjectionSnapshot` / `ProjectionDelta` carry `oneof payload { ChatSnapshot chat = 10; }`. The oneof starts at **10**, leaving 3–9 free for more envelope-level fields, and every future resource kind takes the next number in that oneof (`11`, `12`, …) — never a re-used tag. The case must agree with `ResourceId.kind`; a client that sees a case it does not know ignores the frame rather than guessing. Other stamped resources (`AppListMsg`, `FaceUpdateMsg`, `VoiceState`) keep their own top-level messages and do NOT move into this oneof.
+
+    `ChatSnapshot` and `ChatDelta` each carry `TurnStatus turn_status = 4` — the SAME field number in both, so the two payloads read alike. Turn status is _server_ state, not an echo of the sender's own request: a second device that never sent the prompt renders "thinking" from the frame it receives (v1 parity). It is filled from the chat projection's fold (`turnStatus` on `ChatView`), never from a per-connection flag.
+
+    `ChatSnapshot.conversation_id = 5` is the scope's current conversation (empty until its first turn binds one). Clients stamp it as `ChatInput.origin_conversation_id` on input they queue offline, which is what lets the host refuse a replay with `STALE_CONVERSATION` (except on a DEV input, whose stamp names the app chat rather than the `edit:` scope it lands in, so the host ignores it). `ChatDelta` does not carry it: the conversation changes only when the scope rebinds, and a rebind always publishes a snapshot.
+
+12. **Renumbering on the `v2` branch is allowed only before the field reaches `master`, and only with `reserved`.** Three fields were replaced this way at T5.5, all of them added on `v2` and never released: `ProjectionSnapshot.payload` / `ProjectionDelta.payload` (`bytes` → the typed oneof), `InvokeActionMsg.inputs` (`bytes` JSON → `Struct`, tag 4 → 7) and `UiActionResult.status` (`string` → the `UiActionStatus` enum, tag 2 → 6). Each old tag is `reserved` rather than silently freed, so a stale build cannot decode a new field into the old type. `buf breaking` compares against `master`, so it is silent on these — the discipline is the `reserved` marker, not the tool.
+
+13. **Layout-default resolution is catalog-driven, not heuristic.** When a component's `Modifier.width` / `Modifier.height` is unset, the renderer MUST resolve the size by calling the generated `resolveChildWidth` / `resolveChildHeight` from the design-system catalog (`shared/protocol/design-system/design-system.yaml`'s `layout:` block). Renderers MUST NOT pattern-match face structure or invent width-fill rules in component code. Conformance: `task test-layout-resolution`. Adding a new component to `ComponentDef.component` requires a `layout.components.<Name>` row; codegen fails closed if missing.
 
 ## Cross-language test orchestration
 
@@ -129,7 +160,10 @@ The orchestrator byte-compares every `.ts.bin` against every `.kotlin.bin` (and 
 - `package moumantai.v1` everywhere.
 - `optional` is required on every nullable scalar (proto3.15+).
 - The 25-component `ComponentDef.component` oneof is locked. Adding a new component requires a coordinated `.proto` PR + codegen + every-renderer update across 4 clients.
-- Plugin apps under `apps/` author their UI via the server's `protocol/components/` builders, which already construct typed `ComponentDef` messages.
+- Plugin apps author UI via `@moumantai/app/ui` factories, which construct typed `ComponentDef` messages.
+- Chat oneof cases (`chat`, `chat_window`, `chat_update`) remain in the envelope (additive-only) but the host no longer sends them — `ChatMessage`, `ChatWindowMsg` and `ChatUpdateMsg` are marked LEGACY in `chat.proto`; clients apply `projection_snapshot` / `projection_delta` and ignore a leftover chat frame. UI taps use `InvokeActionMsg`, which names its own app: `inputs` is a `google.protobuf.Struct`, `app_id = 8` is the app the tapped component belongs to (an `action_id`/`face_id` is unique only WITHIN an app, so recovering the app from the connection's view scope resolved a tap in flight against whatever Home had navigated to), and `optional uint64 app_build = 9` is the content hash of that app's row config — `app_generation = 1` is deprecated, having been a per-process counter that reset to 1 on restart and made `0` mean both "don't care" and "never set". `optional` is the other half: absent is a representable "no claim". The PWA, Android and Wear send it (each retains the build its face arrived with); ESP32 does not, since it does not retain `FaceUpdateMsg.stamp`.
+- `InvokeToolMsg` is **retired**: the message and every field are `deprecated`, the host answers it with a protocol error, and the tag stays so an older descriptor still parses.
+- `Stamp` lives in its own `stamp.proto`. `chat.proto` (`VoiceState.stamp`) and `apps.proto` (`AppListMsg`/`FaceUpdateMsg`) need it, and `projection.proto` imports `chat.proto` for `ChatWindowEntry` — protobuf forbids import cycles, so the shared leaf type has to sit below both.
 - Free-form data (face data model, plugin-app DBs, LLM tool params) remains `google.protobuf.Struct` — same flexibility as today's `additionalProperties: true` JSON shape.
 - `nanopb.options` is required at `proto/moumantai/v1/nanopb.options` — controls per-field `max_size` for ESP32 static allocation. Use proto-path syntax (`moumantai.v1.ChatMessage.text max_size:1024`); the `*` glob form does not work.
 
@@ -181,22 +215,33 @@ Decodes every server frame to `protobuf-es` JSON and pretty-prints to stdout.
 Reads JSON from stdin (one envelope per line), encodes via `fromJson` + `toBinary`, and sends.
 
 ```bash
-task server:dev
-task server:wscat -- ws://localhost:3000/ws
+task host:dev
+task host:wscat -- ws://localhost:3000/ws
 
 # Skip auto-hello and drive the handshake manually:
 echo '{"hello":{"deviceClass":"DEVICE_CLASS_PHONE","deviceProfile":{"width":390,"height":844,"shape":"DEVICE_SHAPE_RECT"}}}' \
-  | task server:wscat -- ws://localhost:3000/ws --no-hello
+  | task host:wscat -- ws://localhost:3000/ws --no-hello
 ```
 
 JSON follows the proto-JSON envelope form: lowerCamelCase fields, SCREAMING_SNAKE_CASE enums.
 Use for: debugging mis-encoded client frames, verifying codegen round-trips, inspecting wire `seq`.
 
+## Package exports
+
+`@moumantai/protocol` publishes four entry points:
+
+| Subpath                     | Contents                                                                                                                                                                                                                 |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `.`                         | `scope.ts` + `binary-frame.ts` — the only hand-written surface                                                                                                                                                           |
+| `./generated/moumantai/v1`  | every protobuf-es binding (messages, schemas, enums)                                                                                                                                                                     |
+| `./design-system`           | `design-system/generated/design-system.ts` — the treatment catalog, `COMPACT_HINTS`, the `layout:` table and its `resolveChildWidth` / `resolveChildHeight` resolvers (consumed by `packages/app-sdk`'s face validation) |
+| `./design-system/sdk-types` | `design-system/generated/sdk-types.ts` — the closed unions (`SizeValue`, `Alignment`, `Arrangement`, `ButtonEmphasis`, `ChipTone`, …) the `@moumantai/app/ui` builders type their options with                           |
+
 ## Dependencies
 
 - `node_modules/@bufbuild/buf` — the Buf CLI (npm devDependency, version pinned)
 - `node_modules/@bufbuild/protoc-gen-es` — TS code generator (npm devDependency)
-- `node_modules/@bufbuild/protobuf` — TS runtime (Vitest, server, PWA)
+- `node_modules/@bufbuild/protobuf` — TS runtime (Vitest, host, PWA)
 - `.venv/Scripts/nanopb_generator.exe` — nanopb code generator (uv-managed Python dep)
 - Wire Gradle plugin `com.squareup.wire` 5.1.0 (Android + Wear)
 - Wire runtime `com.squareup.wire:wire-runtime:5.1.0` (Android + Wear)

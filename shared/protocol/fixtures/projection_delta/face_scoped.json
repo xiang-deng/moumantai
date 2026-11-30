@@ -1,0 +1,13 @@
+{
+  "stamp": {
+    "epoch": "1743120000000",
+    "generation": "4",
+    "revision": "1"
+  },
+  "resource": {
+    "kind": "PROJECTION_RESOURCE_KIND_FACE",
+    "scope": "app:spend-tracker",
+    "faceId": "today",
+    "deviceId": "9c0b3e57-1234-4cba-bb38-afdc0c7e0001"
+  }
+}

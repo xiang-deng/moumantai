@@ -1,0 +1,290 @@
+/* ============================================================================
+ * Scoped Material 3 Expressive tokens for embedded `.moumantai-m3-surface`
+ * containers (DSH Desktop / Web Mini-Apps Hub & Right Sidebar simulator).
+ *
+ * Scoped strictly to `.moumantai-m3-surface` so it NEVER pollutes the host
+ * application's `:root` theme variables.
+ * ============================================================================ */
+
+.moumantai-m3-surface {
+  font-family:
+    'Roboto Flex',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  box-sizing: border-box;
+  color: var(--md-sys-color-on-surface);
+  background: var(--md-sys-color-surface);
+
+  /* Typography sizes */
+  --moumantai-display-large: 57px;
+  --moumantai-display-medium: 45px;
+  --moumantai-display-small: 36px;
+  --moumantai-headline-large: 32px;
+  --moumantai-headline-medium: 28px;
+  --moumantai-headline-small: 24px;
+  --moumantai-title-large: 22px;
+  --moumantai-title-medium: 16px;
+  --moumantai-title-small: 14px;
+  --moumantai-body-large: 16px;
+  --moumantai-body-medium: 14px;
+  --moumantai-body-small: 12px;
+  --moumantai-label-large: 14px;
+  --moumantai-label-medium: 12px;
+  --moumantai-label-small: 11px;
+
+  /* Spacing */
+  --moumantai-spacing-xs: 4px;
+  --moumantai-spacing-s: 8px;
+  --moumantai-spacing-m: 16px;
+  --moumantai-spacing-l: 24px;
+  --moumantai-spacing-xl: 32px;
+
+  /* Component sizing */
+  --moumantai-button-height: 40px;
+  --moumantai-button-padding-x: 24px;
+  --moumantai-chip-height: 32px;
+  --moumantai-chip-padding-x: 16px;
+  --moumantai-fab-size: 56px;
+  --moumantai-fab-extended-height: 56px;
+  --moumantai-input-height: 56px;
+  --moumantai-input-padding-x: 16px;
+  --moumantai-dialog-padding: 24px;
+  --moumantai-icon-size-small: 18px;
+  --moumantai-icon-size: 24px;
+  --moumantai-icon-size-large: 32px;
+  --moumantai-list-item-height: 56px;
+  --moumantai-topbar-height: 56px;
+  --moumantai-card-padding: 16px;
+  --moumantai-scaffold-body-padding: 0;
+  --moumantai-switch-track-w: 52px;
+  --moumantai-switch-track-h: 32px;
+  --moumantai-switch-thumb-sm: 16px;
+  --moumantai-switch-thumb-lg: 24px;
+  --moumantai-icon-tap-target: 40px;
+
+  /* Line heights */
+  --moumantai-display-large-line-height: 1.12;
+  --moumantai-display-medium-line-height: 1.16;
+  --moumantai-display-small-line-height: 1.22;
+  --moumantai-headline-large-line-height: 1.25;
+  --moumantai-headline-medium-line-height: 1.29;
+  --moumantai-headline-small-line-height: 1.33;
+  --moumantai-title-large-line-height: 1.27;
+  --moumantai-title-medium-line-height: 1.5;
+  --moumantai-title-small-line-height: 1.43;
+  --moumantai-body-large-line-height: 1.5;
+  --moumantai-body-medium-line-height: 1.43;
+  --moumantai-body-small-line-height: 1.33;
+  --moumantai-label-large-line-height: 1.43;
+  --moumantai-label-medium-line-height: 1.33;
+  --moumantai-label-small-line-height: 1.45;
+
+  /* Shape — M3 Expressive */
+  --moumantai-shape-none: 0px;
+  --moumantai-shape-xs: 4px;
+  --moumantai-shape-sm: 8px;
+  --moumantai-shape-md: 12px;
+  --moumantai-shape-lg: 16px;
+  --moumantai-shape-xl: 24px;
+  --moumantai-shape-full: 9999px;
+
+  --moumantai-button-radius: var(--moumantai-shape-full);
+  --moumantai-chip-radius: var(--moumantai-shape-full);
+  --moumantai-fab-radius: var(--moumantai-shape-lg);
+  --moumantai-card-radius: var(--moumantai-shape-lg);
+  --moumantai-dialog-radius: var(--moumantai-shape-xl);
+  --moumantai-input-radius: var(--moumantai-shape-sm);
+
+  /* Elevation */
+  --moumantai-elevation-none: none;
+  --moumantai-elevation-raised: 0 1px 2px rgba(0, 0, 0, 0.15);
+  --moumantai-elevation-floating: 0 1px 3px rgba(0, 0, 0, 0.15), 0 4px 8px rgba(0, 0, 0, 0.15);
+  --moumantai-elevation-elevated: 0 2px 3px rgba(0, 0, 0, 0.15), 0 6px 10px rgba(0, 0, 0, 0.15);
+
+  /* Motion */
+  --moumantai-motion-duration-short: 150ms;
+  --moumantai-motion-duration-medium: 250ms;
+  --moumantai-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --moumantai-motion-duration-short1: 50ms;
+  --moumantai-motion-duration-short2: 100ms;
+  --moumantai-motion-duration-short3: 150ms;
+  --moumantai-motion-duration-short4: 200ms;
+  --moumantai-motion-duration-medium1: 250ms;
+  --moumantai-motion-duration-medium2: 300ms;
+  --moumantai-motion-duration-long1: 400ms;
+  --moumantai-motion-duration-long2: 500ms;
+  --moumantai-motion-duration-long3: 550ms;
+  --moumantai-motion-duration-long4: 600ms;
+  --moumantai-motion-easing-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --moumantai-motion-easing-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --moumantai-motion-easing-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+
+  /* State opacities & layers */
+  --moumantai-state-disabled: 0.38;
+  --moumantai-state-hover: 0.08;
+  --moumantai-state-focus: 0.1;
+  --moumantai-state-pressed: 0.1;
+  --moumantai-state-dragged: 0.16;
+
+  --moumantai-state-layer-hover: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) calc(var(--moumantai-state-hover) * 100%),
+    transparent
+  );
+  --moumantai-state-layer-focus: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) calc(var(--moumantai-state-focus) * 100%),
+    transparent
+  );
+  --moumantai-state-layer-pressed: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) calc(var(--moumantai-state-pressed) * 100%),
+    transparent
+  );
+  --moumantai-state-layer-dragged: color-mix(
+    in srgb,
+    var(--md-sys-color-on-surface) calc(var(--moumantai-state-dragged) * 100%),
+    transparent
+  );
+
+  /* z-index stack */
+  --moumantai-z-raised: 5;
+  --moumantai-z-overlay: 10;
+  --moumantai-z-modal: 20;
+  --moumantai-z-elevated: 30;
+  --moumantai-z-compact-overlay: 100;
+  --moumantai-z-toast: 1000;
+
+  /* M3 Light scheme defaults (overwritten dynamically by applyPalette) */
+  --md-sys-color-primary: #4255cb;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #dfe0ff;
+  --md-sys-color-on-primary-container: #00115c;
+  --md-sys-color-secondary: #5b5d72;
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: #e0e1f9;
+  --md-sys-color-on-secondary-container: #181a2c;
+  --md-sys-color-tertiary: #77536c;
+  --md-sys-color-on-tertiary: #ffffff;
+  --md-sys-color-tertiary-container: #ffd7ef;
+  --md-sys-color-on-tertiary-container: #2d1127;
+  --md-sys-color-error: #ba1a1a;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-error-container: #ffdad6;
+  --md-sys-color-on-error-container: #410002;
+  --md-sys-color-warning: var(--md-sys-color-error-container);
+  --md-sys-color-on-warning: var(--md-sys-color-on-error-container);
+  --md-sys-color-surface: #fbf8ff;
+  --md-sys-color-on-surface: #1b1b22;
+  --md-sys-color-surface-variant: #e3e1ec;
+  --md-sys-color-on-surface-variant: #46464f;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #f5f2fa;
+  --md-sys-color-surface-container: #efecf4;
+  --md-sys-color-surface-container-high: #e9e6ee;
+  --md-sys-color-surface-container-highest: #e4e1e9;
+  --md-sys-color-surface-dim: #dbd9e0;
+  --md-sys-color-surface-bright: #fbf8ff;
+  --md-sys-color-surface-tint: var(--md-sys-color-primary);
+  --md-sys-color-outline: #777680;
+  --md-sys-color-outline-variant: #c7c5d0;
+  --md-sys-color-inverse-surface: #303038;
+  --md-sys-color-inverse-on-surface: #f2eff8;
+  --md-sys-color-inverse-primary: #bcc2ff;
+  --md-sys-color-shadow: #000000;
+  --md-sys-color-scrim: #000000;
+}
+
+.moumantai-m3-surface *,
+.moumantai-m3-surface *::before,
+.moumantai-m3-surface *::after {
+  box-sizing: border-box;
+}
+
+.moumantai-m3-surface[data-theme='dark'] {
+  --moumantai-elevation-raised: none;
+  --moumantai-elevation-floating: 0 2px 6px rgba(0, 0, 0, 0.5);
+  --moumantai-elevation-elevated: 0 4px 10px rgba(0, 0, 0, 0.6);
+
+  --md-sys-color-primary: #d0bcff;
+  --md-sys-color-on-primary: #381e72;
+  --md-sys-color-primary-container: #4f378b;
+  --md-sys-color-on-primary-container: #eaddff;
+  --md-sys-color-secondary: #ccc2dc;
+  --md-sys-color-on-secondary: #332d41;
+  --md-sys-color-secondary-container: #4a4458;
+  --md-sys-color-on-secondary-container: #e8def8;
+  --md-sys-color-tertiary: #aecae5;
+  --md-sys-color-on-tertiary: #163348;
+  --md-sys-color-tertiary-container: #2e4a60;
+  --md-sys-color-on-tertiary-container: #cae6ff;
+  --md-sys-color-error: #f2b8b5;
+  --md-sys-color-on-error: #601410;
+  --md-sys-color-error-container: #8c1d18;
+  --md-sys-color-on-error-container: #f9dedc;
+  --md-sys-color-warning: var(--md-sys-color-error-container);
+  --md-sys-color-on-warning: var(--md-sys-color-on-error-container);
+  --md-sys-color-surface: #141218;
+  --md-sys-color-on-surface: #e6e1e5;
+  --md-sys-color-surface-variant: #49454f;
+  --md-sys-color-on-surface-variant: #cac4d0;
+  --md-sys-color-surface-container-lowest: #080e0c;
+  --md-sys-color-surface-container-low: #1d1b20;
+  --md-sys-color-surface-container: #211f26;
+  --md-sys-color-surface-container-high: #2b2930;
+  --md-sys-color-surface-container-highest: #36343b;
+  --md-sys-color-outline: #938f99;
+  --md-sys-color-outline-variant: #49454f;
+  --md-sys-color-inverse-surface: #e6e1e5;
+  --md-sys-color-inverse-on-surface: #313033;
+}
+
+/* Wear OS Compact sizing scale inside round watch bezel */
+.moumantai-m3-surface[data-size='compact'] {
+  --md-sys-color-surface: #000000;
+  --moumantai-display-large: 32px;
+  --moumantai-display-medium: 28px;
+  --moumantai-display-small: 24px;
+  --moumantai-headline-large: 22px;
+  --moumantai-headline-medium: 20px;
+  --moumantai-headline-small: 18px;
+  --moumantai-title-large: 16px;
+  --moumantai-title-medium: 14px;
+  --moumantai-title-small: 13px;
+  --moumantai-body-large: 13px;
+  --moumantai-body-medium: 12px;
+  --moumantai-body-small: 11px;
+  --moumantai-label-large: 12px;
+  --moumantai-label-medium: 11px;
+  --moumantai-label-small: 10px;
+
+  --moumantai-spacing-xs: 2px;
+  --moumantai-spacing-s: 4px;
+  --moumantai-spacing-m: 8px;
+  --moumantai-spacing-l: 12px;
+  --moumantai-spacing-xl: 16px;
+
+  --moumantai-button-height: 34px;
+  --moumantai-button-padding-x: 14px;
+  --moumantai-chip-height: 28px;
+  --moumantai-chip-padding-x: 10px;
+  --moumantai-fab-size: 44px;
+  --moumantai-fab-extended-height: 44px;
+  --moumantai-card-padding: 10px;
+  --moumantai-list-item-height: 44px;
+  --moumantai-topbar-height: 36px;
+  --moumantai-icon-size-small: 16px;
+  --moumantai-icon-size: 20px;
+  --moumantai-icon-size-large: 24px;
+}
+
+/* Embedded scaffold should fill its frame naturally rather than locking to 100dvh */
+.moumantai-m3-surface .moumantai-scaffold {
+  min-height: 100%;
+  height: auto;
+  background: transparent;
+}

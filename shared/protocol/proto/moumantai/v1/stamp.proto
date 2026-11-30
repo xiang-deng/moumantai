@@ -1,0 +1,31 @@
+// Process-local staleness stamp.
+//
+// Lives in its own file because both `projection.proto` (snapshot / delta
+// frames) and the stamped broadcast messages in `chat.proto` / `apps.proto`
+// need it, while `projection.proto` itself imports `chat.proto` for
+// `ChatWindowEntry`. Keeping `Stamp` here is what keeps that import graph
+// acyclic — protobuf forbids import cycles.
+
+syntax = "proto3";
+
+package moumantai.v1;
+
+option java_package = "com.moumantai.protocol.v1";
+
+// Monotonic staleness stamp: `epoch` per server process, `generation` per
+// binding of the resource, `revision` per publication. A client applies a
+// delta only when it carries the same epoch + generation and exactly
+// `revision + 1`; anything else is a gap and it re-requests a snapshot.
+message Stamp {
+  // Server process identity. A restart invalidates every cached revision.
+  uint64 epoch = 1;
+  // Resource binding identity — changes when the thing being published is
+  // replaced rather than merely updated. For a chat resource that is the
+  // session binding's own counter; for a face it is the app's `app_build`, a
+  // content hash of the app's row config. Compared for EQUALITY only in both
+  // cases: a difference means "your cached copy is of something else", never
+  // "older" or "newer", which is why a hash serves as well as a counter.
+  uint64 generation = 2;
+  // Publication counter within (epoch, generation). Zero is a valid stamp.
+  uint64 revision = 3;
+}

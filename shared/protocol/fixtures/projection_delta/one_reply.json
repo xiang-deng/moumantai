@@ -1,0 +1,23 @@
+{
+  "stamp": {
+    "epoch": "1743120000000",
+    "generation": "3",
+    "revision": "13"
+  },
+  "resource": {
+    "kind": "PROJECTION_RESOURCE_KIND_CHAT",
+    "scope": "app:spend-tracker"
+  },
+  "chat": {
+    "entries": [
+      {
+        "id": "3ab4c88e-77aa-4d51-9c7b-2f0e5da10003",
+        "seq": "42",
+        "role": "CHAT_ROLE_SYSTEM",
+        "text": "addEntry ran.",
+        "status": "TURN_STATUS_COMPLETED",
+        "createdAt": "2026-04-25T12:35:10Z"
+      }
+    ]
+  }
+}

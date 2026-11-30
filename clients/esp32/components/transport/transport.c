@@ -7,15 +7,16 @@
 
 #include "transport.h"
 #include "binary_frame.h"
+#include "offline_queue.h"
 #include "proto_encode.h"
 #include "proto_decode.h"
+#include "transport_tuning.h"
 #include "config_store.h"
 
 #include <string.h>
 #include <stdlib.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "freertos/semphr.h"
 #include "freertos/queue.h"
 #include "esp_websocket_client.h"
 #include "esp_log.h"
@@ -32,17 +33,12 @@ ESP_EVENT_DEFINE_BASE(TRANSPORT_EVENTS);
  * Hard limits
  * ----------------------------------------------------------------------- */
 
-#define MOUMANTAI_MAX_PROTO_FRAME_BYTES (128 * 1024)
 /* Internal-DMA-RAM headroom to preserve for WiFi/SPI/I2S. The reassembly
  * buffer lives in PSRAM, but decode helpers may still hit the internal pool,
  * so gate on MALLOC_CAP_INTERNAL, not total heap. */
 #define MOUMANTAI_INTERNAL_RESERVE_BYTES (20 * 1024)
 #define MOUMANTAI_REASSEMBLY_TIMEOUT_US (5 * 1000 * 1000)
-#define MOUMANTAI_REASSEMBLY_MAX_BYTES (128 * 1024)
-
-#define MOUMANTAI_RECONNECT_BASE_MS 1000
-#define MOUMANTAI_RECONNECT_MAX_MS 30000
-#define MOUMANTAI_RECONNECT_SHIFT_CAP 5
+/* The reassembly cap and the backoff schedule live in transport_tuning.h. */
 
 /* WS subprotocol — server flips into binary protobuf mode on this header. */
 #define MOUMANTAI_WS_SUBPROTOCOL "moumantai.v1.proto"
@@ -54,22 +50,7 @@ ESP_EVENT_DEFINE_BASE(TRANSPORT_EVENTS);
 static esp_websocket_client_handle_t s_client = NULL;
 static connection_state_t s_conn_state = CONN_DISCONNECTED;
 
-/* deviceId loaded from NVS each hello; sessionId kept as a routing handle
- * for outbound frames — nothing else needs cred-locking. */
-static char s_session_id[MOUMANTAI_MAX_ID_LEN] = {0};
-static SemaphoreHandle_t s_cred_mutex = NULL;
 static nav_intent_provider_fn s_nav_intent_provider = NULL;
-
-#define CRED_LOCK()                                                                                                    \
-    do {                                                                                                               \
-        if (s_cred_mutex)                                                                                              \
-            xSemaphoreTake(s_cred_mutex, portMAX_DELAY);                                                               \
-    } while (0)
-#define CRED_UNLOCK()                                                                                                  \
-    do {                                                                                                               \
-        if (s_cred_mutex)                                                                                              \
-            xSemaphoreGive(s_cred_mutex);                                                                              \
-    } while (0)
 
 static int s_reconnect_attempt = 0;
 static esp_timer_handle_t s_reconnect_timer = NULL;
@@ -108,21 +89,6 @@ static volatile bool s_send_task_run = false;
 static portMUX_TYPE s_viewing_lock = portMUX_INITIALIZER_UNLOCKED;
 static send_msg_t s_pending_viewing = {.bytes = NULL, .len = 0};
 
-/* --------------------------------------------------------------------------
- * Reconnect helpers
- * ----------------------------------------------------------------------- */
-
-uint32_t compute_reconnect_delay_ms(int attempt, uint32_t jitter_rand) {
-    if (attempt < 0)
-        attempt = 0;
-    int shift = attempt > MOUMANTAI_RECONNECT_SHIFT_CAP ? MOUMANTAI_RECONNECT_SHIFT_CAP : attempt;
-    uint32_t delay_ms = (uint32_t)MOUMANTAI_RECONNECT_BASE_MS << shift;
-    if (delay_ms > MOUMANTAI_RECONNECT_MAX_MS)
-        delay_ms = MOUMANTAI_RECONNECT_MAX_MS;
-    uint32_t jitter = jitter_rand % (delay_ms / 2 + 1);
-    return delay_ms + jitter;
-}
-
 static bool heap_reserve(size_t want) {
     /* Gate on internal RAM (not total free) — the reassembly buffer is PSRAM,
      * but WiFi/SPI/I2S starvation comes from internal RAM exhaustion. */
@@ -136,91 +102,27 @@ static bool heap_reserve(size_t want) {
 }
 
 /* --------------------------------------------------------------------------
- * Offline queue (R5d) — RAM FIFO for chat text during disconnect.
+ * Offline queue (R5d) — chat text buffered while the socket is down.
+ * The ring itself lives in offline_queue.c; only the flush needs the wire.
  * ----------------------------------------------------------------------- */
 
-#define OFFLINE_QUEUE_CAP 8
-#define OFFLINE_QUEUE_MAX_TEXT 1024
-#define OFFLINE_QUEUE_MAX_SESSION MOUMANTAI_MAX_ID_LEN
-#define OFFLINE_QUEUE_MAX_MSGID 40
-
-typedef struct {
-    char scope[OFFLINE_QUEUE_MAX_SESSION];
-    char text[OFFLINE_QUEUE_MAX_TEXT];
-    char client_msg_id[OFFLINE_QUEUE_MAX_MSGID];
-} offline_chat_entry_t;
-
-static offline_chat_entry_t s_oq[OFFLINE_QUEUE_CAP];
-static size_t s_oq_head = 0;
-static size_t s_oq_count = 0;
+/* The queue's scope buffer is sized independently so its header stays free of
+ * the nanopb include chain; assert the two never drift apart. */
+_Static_assert(OFFLINE_QUEUE_MAX_SESSION == MOUMANTAI_MAX_ID_LEN,
+               "offline queue scope buffer must match MOUMANTAI_MAX_ID_LEN");
 
 static esp_err_t send_chat_input_wire(const char *scope, const char *text, const char *client_msg_id);
 
-bool offline_queue_enqueue(const char *scope, const char *text, const char *client_msg_id) {
-    if (!text || !client_msg_id)
-        return false;
-    size_t tlen = strlen(text);
-    if (tlen >= OFFLINE_QUEUE_MAX_TEXT) {
-        ESP_LOGW(TAG, "offline_queue: dropping text (%u bytes > cap)", (unsigned)tlen);
-        return false;
-    }
-    if (strlen(client_msg_id) >= OFFLINE_QUEUE_MAX_MSGID)
-        return false;
-    if (scope && strlen(scope) >= OFFLINE_QUEUE_MAX_SESSION)
-        return false;
-
-    if (s_oq_count == OFFLINE_QUEUE_CAP) {
-        s_oq_head = (s_oq_head + 1) % OFFLINE_QUEUE_CAP;
-        s_oq_count--;
-    }
-    size_t slot = (s_oq_head + s_oq_count) % OFFLINE_QUEUE_CAP;
-    offline_chat_entry_t *e = &s_oq[slot];
-    e->scope[0] = '\0';
-    if (scope) {
-        strncpy(e->scope, scope, OFFLINE_QUEUE_MAX_SESSION - 1);
-        e->scope[OFFLINE_QUEUE_MAX_SESSION - 1] = '\0';
-    }
-    strncpy(e->text, text, OFFLINE_QUEUE_MAX_TEXT - 1);
-    e->text[OFFLINE_QUEUE_MAX_TEXT - 1] = '\0';
-    strncpy(e->client_msg_id, client_msg_id, OFFLINE_QUEUE_MAX_MSGID - 1);
-    e->client_msg_id[OFFLINE_QUEUE_MAX_MSGID - 1] = '\0';
-    s_oq_count++;
-    return true;
-}
-
-size_t offline_queue_size(void) {
-    return s_oq_count;
-}
-
-bool offline_queue_peek(size_t idx, const char **out_scope, const char **out_text, const char **out_client_msg_id) {
-    if (idx >= s_oq_count)
-        return false;
-    size_t slot = (s_oq_head + idx) % OFFLINE_QUEUE_CAP;
-    if (out_scope)
-        *out_scope = s_oq[slot].scope;
-    if (out_text)
-        *out_text = s_oq[slot].text;
-    if (out_client_msg_id)
-        *out_client_msg_id = s_oq[slot].client_msg_id;
-    return true;
-}
-
-void offline_queue_clear(void) {
-    s_oq_head = 0;
-    s_oq_count = 0;
-}
-
 void offline_queue_flush_on_connect(void) {
     size_t drained = 0;
-    while (s_oq_count > 0) {
-        offline_chat_entry_t *e = &s_oq[s_oq_head];
-        esp_err_t ret = send_chat_input_wire(e->scope, e->text, e->client_msg_id);
+    const char *scope, *text, *msg_id;
+    while (offline_queue_peek(0, &scope, &text, &msg_id)) {
+        esp_err_t ret = send_chat_input_wire(scope, text, msg_id);
         if (ret != ESP_OK) {
-            ESP_LOGW(TAG, "offline_queue: flush paused (err=%d), %u left", (int)ret, (unsigned)s_oq_count);
+            ESP_LOGW(TAG, "offline_queue: flush paused (err=%d), %u left", (int)ret, (unsigned)offline_queue_size());
             break;
         }
-        s_oq_head = (s_oq_head + 1) % OFFLINE_QUEUE_CAP;
-        s_oq_count--;
+        offline_queue_pop_head();
         drained++;
     }
     if (drained > 0) {
@@ -537,7 +439,7 @@ static void ws_event_handler(void *arg, esp_event_base_t event_base, int32_t eve
             } else {
                 if (ws->payload_offset == 0) {
                     text_accum_reset();
-                    if (ws->payload_len > MOUMANTAI_REASSEMBLY_MAX_BYTES) {
+                    if (reassembly_exceeds_cap(0, ws->payload_len)) {
                         ESP_LOGW(TAG, "reassembly aborted (payload_len=%d)", ws->payload_len);
                         break;
                     }
@@ -558,7 +460,7 @@ static void ws_event_handler(void *arg, esp_event_base_t event_base, int32_t eve
                     s_text_op = (uint8_t)ws->op_code;
                 }
                 s_text_last_fragment_us = esp_timer_get_time();
-                if (s_text_buf && (s_text_len + ws->data_len) > MOUMANTAI_REASSEMBLY_MAX_BYTES) {
+                if (s_text_buf && reassembly_exceeds_cap(s_text_len, ws->data_len)) {
                     ESP_LOGW(TAG, "reassembly aborted: payload exceeds max (%d + %d > %d)", s_text_len, ws->data_len,
                              MOUMANTAI_REASSEMBLY_MAX_BYTES);
                     text_accum_reset();
@@ -628,33 +530,13 @@ static void on_hello_ok_internal(void *arg, esp_event_base_t base, int32_t id, v
     (void)arg;
     (void)base;
     (void)id;
-    moumantai_v1_ServerHello *hello = (moumantai_v1_ServerHello *)data;
+    (void)data;
 
     s_conn_state = CONN_SESSION_ACTIVE;
     s_reconnect_attempt = 0;
     s_pairing_pending = false;
 
-    CRED_LOCK();
-    strncpy(s_session_id, hello->session_id, sizeof(s_session_id) - 1);
-    s_session_id[sizeof(s_session_id) - 1] = '\0';
-    CRED_UNLOCK();
-
     offline_queue_flush_on_connect();
-}
-
-static void on_error_internal(void *arg, esp_event_base_t base, int32_t id, void *data) {
-    (void)arg;
-    (void)base;
-    (void)id;
-    moumantai_v1_ErrorMessage *err = (moumantai_v1_ErrorMessage *)data;
-    if (!err)
-        return;
-    if (err->code == moumantai_v1_ProtocolErrorCode_PROTOCOL_ERROR_CODE_UNKNOWN_SESSION) {
-        ESP_LOGW(TAG, "server disowned session — clearing routing handle");
-        CRED_LOCK();
-        s_session_id[0] = '\0';
-        CRED_UNLOCK();
-    }
 }
 
 /* --------------------------------------------------------------------------
@@ -662,11 +544,6 @@ static void on_error_internal(void *arg, esp_event_base_t base, int32_t id, void
  * ----------------------------------------------------------------------- */
 
 esp_err_t transport_init(void) {
-    if (!s_cred_mutex) {
-        s_cred_mutex = xSemaphoreCreateMutex();
-        if (!s_cred_mutex)
-            return ESP_ERR_NO_MEM;
-    }
     if (!s_send_queue) {
         s_send_queue = xQueueCreate(SEND_QUEUE_DEPTH, sizeof(send_msg_t));
         if (!s_send_queue)
@@ -684,7 +561,6 @@ esp_err_t transport_init(void) {
         }
     }
     esp_event_handler_register(TRANSPORT_EVENTS, TRANSPORT_EVT_HELLO_OK, on_hello_ok_internal, NULL);
-    esp_event_handler_register(TRANSPORT_EVENTS, TRANSPORT_EVT_ERROR, on_error_internal, NULL);
     ESP_LOGI(TAG, "transport initialized (proto wire)");
     return ESP_OK;
 }
@@ -752,9 +628,6 @@ void transport_disconnect(void) {
     send_queue_drain();
     text_accum_reset();
     s_conn_state = CONN_DISCONNECTED;
-    CRED_LOCK();
-    s_session_id[0] = '\0';
-    CRED_UNLOCK();
     offline_queue_clear();
 }
 
@@ -781,6 +654,10 @@ esp_err_t transport_send_chat_input(const char *scope, const char *text, const c
             ESP_LOGI(TAG, "offline_queue: enqueued chat (size=%u)", (unsigned)offline_queue_size());
             return ESP_OK;
         }
+        /* The only diagnostic for a rejected enqueue; offline_queue.c itself
+         * carries no logger so the host test can link it. */
+        ESP_LOGW(TAG, "offline_queue: chat rejected (text=%u bytes, cap=%d)", (unsigned)(text ? strlen(text) : 0),
+                 OFFLINE_QUEUE_MAX_TEXT);
         return ESP_ERR_INVALID_SIZE;
     }
     return send_chat_input_wire(scope, text, effective_id);
@@ -833,21 +710,30 @@ esp_err_t transport_send_reset_conversation(const char *scope) {
     return send_proto_bytes(buf, out_len);
 }
 
-esp_err_t transport_send_invoke_tool(const char *tool_name, const char *source_face_id, const char *client_request_id,
-                                     const cJSON *args) {
-    if (!tool_name || !tool_name[0])
+esp_err_t transport_send_invoke_action(const char *action_id, const char *source_face_id, const char *client_command_id,
+                                       const char *app_id, const cJSON *inputs) {
+    if (!action_id || !action_id[0])
         return ESP_ERR_INVALID_ARG;
     if (s_conn_state != CONN_SESSION_ACTIVE) {
-        ESP_LOGD(TAG, "invoke_tool: not connected, dropping (tool=%s)", tool_name);
+        ESP_LOGD(TAG, "invoke_action: not connected, dropping (action=%s)", action_id);
         return ESP_ERR_INVALID_STATE;
     }
-    /* Most filter-chip args are tiny (<100 B); 1 KB is comfortable headroom.
-     * Grow if a future face emits larger args. */
-    uint8_t buf[1024];
+    /* Most filter-chip inputs are tiny (<100 B); 2 KB is comfortable headroom.
+     * Grow if a future face emits larger inputs. */
+    uint8_t buf[2048];
     size_t out_len = 0;
     esp_err_t err =
-        proto_encode_invoke_tool(buf, sizeof(buf), &out_len, tool_name, source_face_id ? source_face_id : "",
-                                 client_request_id ? client_request_id : "", args);
+        proto_encode_invoke_action(buf, sizeof(buf), &out_len, source_face_id ? source_face_id : "", action_id,
+                                   client_command_id ? client_command_id : "", app_id ? app_id : "", inputs);
+    if (err != ESP_OK)
+        return err;
+    return send_proto_bytes(buf, out_len);
+}
+
+esp_err_t transport_send_projection_snapshot_request(const char *scope) {
+    uint8_t buf[256];
+    size_t out_len = 0;
+    esp_err_t err = proto_encode_projection_snapshot_request(buf, sizeof(buf), &out_len, scope ? scope : "");
     if (err != ESP_OK)
         return err;
     return send_proto_bytes(buf, out_len);

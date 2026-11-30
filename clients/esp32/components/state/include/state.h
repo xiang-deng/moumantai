@@ -19,9 +19,7 @@ enum {
     STATE_EVT_ACTIVE_FACE_CHANGED, /* data: int* */
     STATE_EVT_FACE_UPDATED,        /* data: face_updated_evt_t* (stack copy); posted by on_face_update only */
     STATE_EVT_VOICE_CHANGED,       /* data: voice_state_t* */
-    STATE_EVT_CHAT_MESSAGE,        /* data: moumantai_v1_ChatMessage** — receiver frees */
-    STATE_EVT_CHAT_WINDOW,         /* data: moumantai_v1_ChatWindowMsg** — receiver frees */
-    STATE_EVT_CHAT_UPDATE,         /* data: moumantai_v1_ChatUpdateMsg** — receiver frees */
+    STATE_EVT_CHAT_WINDOW,         /* data: chat_window_evt_t** — receiver frees (see transport.h) */
     STATE_EVT_DISPLAY_CHANGED,     /* data: display_state_t* */
 };
 

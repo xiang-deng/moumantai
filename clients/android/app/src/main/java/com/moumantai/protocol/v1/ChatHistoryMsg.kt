@@ -72,7 +72,7 @@ public class ChatHistoryMsg(
   )
   public val has_more: Boolean = false,
   /**
-   * Thread kind. Unset == CHAT.
+   * Not set by this host (see `FetchOlderMsg.kind`).
    */
   @field:WireField(
     tag = 5,

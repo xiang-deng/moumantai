@@ -18,7 +18,7 @@ option java_package = "com.moumantai.protocol.v1";
 // ---------------------------------------------------------------------------
 
 // Action carried inside every interactive component. The dispatcher resolves
-// `{path: "..."}` placeholders in `args` and sends an `InvokeToolMsg`.
+// `{path: "..."}` placeholders in `args` and sends an `InvokeActionMsg`.
 // `tool` is either an app-defined tool name or the framework-synthesized
 // `view_<faceId>` for view steering.
 message Action {
@@ -28,31 +28,39 @@ message Action {
   // Tool arguments. May contain `{path: "..."}` placeholders that the client
   // resolves against face data, item scope, or `/$form/...` before sending.
   google.protobuf.Struct args = 2;
-  // Author-supplied prompt sent verbatim to the user when the tool reports
-  // missing-required args. Skips the LLM escalation turn. Absent → normal
-  // LLM-driven escalation.
-  optional string escalation_prompt = 3;
+  // DEPRECATED — superseded by `ask_agent`. v1 posted this verbatim instead of
+  // running the LLM escalation turn; v2's UI-action path never reads it. The
+  // field stays on the wire (additive-only) so v1 clients keep parsing.
+  optional string escalation_prompt = 3 [deprecated = true];
+  // Author-supplied prompt when the user should talk to the agent instead of
+  // a direct tool call. Replaces escalation_prompt for v2 authors.
+  optional string ask_agent = 4;
 }
 
 // ---------------------------------------------------------------------------
 // Client → server invoke envelope
 // ---------------------------------------------------------------------------
 
-// Sent by the client when a user action fires. The server deduplicates on
-// `(conversation_id, client_request_id)`, executes the tool via the same
-// `executeTool` path the agent loop uses, and broadcasts a face refresh.
+// RETIRED — v1's tap envelope, superseded by `InvokeActionMsg`.
+//
+// The host answers `invoke_tool` with a protocol error and nothing else: there
+// is no `executeTool` path any more, dedup is per-scope on `client_command_id`
+// through a bounded tap ledger rather than `(conversation_id,
+// client_request_id)`, and nothing is "cached for 24h". The message and its
+// oneof tag stay on the wire because removing either would break parsing for a
+// client built against an older descriptor; every field below is dead.
 message InvokeToolMsg {
-  // Tool to invoke. Must exist in the active app's tool registry, or be the
-  // synthesized `view_<faceId>` for the active app.
-  string tool_name = 1;
+  option deprecated = true;
+
+  // Tool to invoke.
+  string tool_name = 1 [deprecated = true];
   // Tool arguments (already resolved client-side).
-  google.protobuf.Struct args = 2;
-  // Face id the action originated from (used for transcript context and
-  // scoping the synthesized view-tool to the right face).
-  string source_face_id = 3;
-  // Client-generated UUID for idempotent dedup. Result cached for 24h.
-  string client_request_id = 4;
-  // Forwarded from `Action.escalation_prompt`. When set, server posts this
-  // string instead of running the LLM escalation turn.
-  optional string escalation_prompt = 5;
+  google.protobuf.Struct args = 2 [deprecated = true];
+  // Face id the action originated from.
+  string source_face_id = 3 [deprecated = true];
+  // Client-generated UUID. `InvokeActionMsg.client_command_id` replaces it.
+  string client_request_id = 4 [deprecated = true];
+  // Forwarded from the equally dead `Action.escalation_prompt`. v2 runs the
+  // escalation turn instead of posting an author-supplied string.
+  optional string escalation_prompt = 5 [deprecated = true];
 }

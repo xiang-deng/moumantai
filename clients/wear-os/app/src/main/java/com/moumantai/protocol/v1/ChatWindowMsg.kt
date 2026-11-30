@@ -34,10 +34,11 @@ import kotlin.collections.List
 import okio.ByteString
 
 /**
- * Server → client authoritative snapshot of a scope's active conversation.
- * Sent in response to `ViewingMsg` and after `ResetConversationMsg`.
- * Not durable. Client replaces its chat log wholesale; a changed
- * `conversation_id` signals to drop the prior cache.
+ * LEGACY — no longer sent. v1's whole-window chat frame, superseded by the
+ * chat `ProjectionSnapshot` (`ChatSnapshot`) a v2 host sends on `viewing`,
+ * after a reset and on a stamp gap. Clients ignore a
+ * `ServerMessage.chat_window` frame; the message and its tag stay
+ * (additive-only) so an older peer still parses.
  */
 public class ChatWindowMsg(
   /**

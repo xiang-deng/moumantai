@@ -63,7 +63,7 @@ fun ListRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val descriptor = c.children ?: return
 
@@ -122,7 +122,7 @@ fun ListRenderer(
 
 @Composable
 fun ListItemRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: ListItemComponent,
     parent: RenderParent,
     components: Map<String, ComponentDef>,
@@ -130,7 +130,7 @@ fun ListItemRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val headline = resolveDynamic(c.headline, data, itemScope) ?: ""
     val supporting = resolveDynamic(c.supporting, data, itemScope)
@@ -142,7 +142,7 @@ fun ListItemRenderer(
     var modifier = resolveModifierWithSize(c.modifier, data, itemScope, parent, "ListItem", null)
     if (c.action != null) {
         modifier = modifier.clickable {
-            dispatch(c.action, itemScope)
+            dispatch(componentId, c.action, itemScope)
         }
     }
 

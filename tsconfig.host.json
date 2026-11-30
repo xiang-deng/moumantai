@@ -1,0 +1,25 @@
+{
+  // Host build profile: every `packages/*` project and `shared/protocol`
+  // extend this. Emit is `tsc -b` — no bundler (mini-app artifacts are the
+  // only esbuild output, see packages/app-tools). Node ESM all the way:
+  // sources import `./x.ts`, `rewriteRelativeImportExtensions` turns those
+  // into `./x.js` in the emitted JS.
+  //
+  // NEVER put rootDir/outDir/include/files here: relative paths in a config
+  // resolve against the file that declares them, so they would all point at
+  // the repo root. Each project declares its own.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true
+  }
+}

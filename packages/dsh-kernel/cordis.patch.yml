@@ -1,0 +1,78 @@
+# Standalone Moumantai kernel — pure shared host infrastructure.
+#
+# Provides the deployment-level services that `@moumantai/dsh-plugin` inherits
+# when running standalone (without `dsh-base` / DSH Desktop): timer, logging,
+# LLM adapters, credentials, OAuth authorization, local attachments, settings,
+# HMR, and durable KV storage.
+#
+# Moumantai's own mini-app session/agent/tool/preset plane lives inside
+# `@moumantai/dsh-plugin`'s isolated `mmt-agent-realm` group, so the exact same
+# `@moumantai/dsh-plugin` bundle layers cleanly onto EITHER this kernel
+# (headless standalone) OR `dsh-base` + `dsh-web-app` (DSH Desktop / Web).
+
+- insert:
+    - id: timer
+      name: '@deepseek-ai/cordis-plugin-timer'
+    - id: logger-console
+      name: '@deepseek-ai/cordis-plugin-logger-console'
+    - id: llm
+      name: '@deepseek-ai/dsh-llm'
+    - id: deepseek-llm-api-extensions
+      name: '@deepseek-ai/dsh-deepseek-llm-api-extensions'
+    - id: llm-deepseek
+      name: '@deepseek-ai/dsh-llm-deepseek-api-key'
+      config:
+        apiKeyEnv: DEEPSEEK_API_KEY
+    - id: llm-pi-ai
+      name: '@deepseek-ai/dsh-llm-pi-ai'
+      config:
+        providers:
+          opencode-go:
+            apiKeyEnv: OPENCODE_API_KEY
+            headers:
+              # OpenCode Go rejects a request with no `x-opencode-session`
+              # (400 MissingSessionID) — it routes by conversation and wants a
+              # stable id for one. The pinned pi-ai does not send it, so without
+              # this line EVERY turn on the default route fails. One fresh id
+              # per host process: stable for the life of the run, unique per
+              # installation, and no shared constant going out to the provider
+              # from every Moumantai in the world. pi-ai 0.85.1+ sends its own,
+              # so revisit when the DSH pin moves.
+              x-opencode-session: !!js globalThis.crypto.randomUUID()
+          anthropic: {}
+    - id: agent-default-model
+      name: '@deepseek-ai/dsh-agent-default-model'
+      config:
+        provider: opencode-go
+        model: deepseek-v4.1-flash
+    # Provider login flows (`moumantai auth <provider>`). pi-ai only registers
+    # its provider flows when this row exists (P14).
+    - id: authorization
+      name: '@deepseek-ai/dsh-authorization'
+    - id: credentials
+      name: '@deepseek-ai/dsh-credentials-local'
+    # Content-addressed local image store for chat attachments (`dsh-base`
+    # mounts the same row id `attachment-local` in Desktop/Web profiles).
+    - id: attachment-local
+      name: '@deepseek-ai/dsh-attachment-local'
+    - id: hmr
+      name: '@deepseek-ai/dsh-hmr'
+      disabled: !!js "!ctx.get('profileContext') || !ctx.get('appReady')"
+      config:
+        root: []
+    - id: config-editor
+      name: '@deepseek-ai/dsh-config-editor'
+      disabled: !!js "!ctx.get('profileContext')"
+    - id: settings
+      name: '@deepseek-ai/dsh-settings'
+      disabled: !!js "!ctx.get('profileContext')"
+    - id: storage
+      name: '@deepseek-ai/dsh-storage'
+    - id: storage-json
+      name: '@deepseek-ai/dsh-storage-json'
+      config:
+        root: !!js dshHomePath('storages')
+    - id: storage-domain
+      name: '@deepseek-ai/dsh-storage-domain'
+      config:
+        backend: json

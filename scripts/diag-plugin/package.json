@@ -1,0 +1,12 @@
+{
+  "name": "@moumantai/diag",
+  "description": "Composition-gate diagnostic row: reports every loader entry's fiber state as one JSON line, then exits.",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  }
+}

@@ -11,7 +11,7 @@ import com.moumantai.protocol.v1.Modifier as WireModifier
  * Looks up [componentId] in [components], dispatches on the non-null variant
  * slot of the Wire-generated [ComponentDef] (`text`, `column`, `button`, …),
  * and calls the appropriate Compose renderer. Variant dispatch is exhaustive
- * over all 23 component types (see `dispatchComponent`).
+ * over all 25 component types (see `dispatchComponent`).
  */
 @Composable
 fun RenderNode(
@@ -21,7 +21,7 @@ fun RenderNode(
     surfaceId: String,
     itemScope: Map<String, Any?>? = null,
     itemScopePath: String? = null,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
     parent: RenderParent = RenderParent.ROOT,
 ) {
     val def = components[componentId] ?: return
@@ -99,7 +99,7 @@ fun ComponentDef.componentKind(): String? = when {
 
 /**
  * Exhaustive variant dispatch — each branch calls the typed per-component renderer.
- * `RenderNodeTest.coversEveryComponentVariant` pins the 23-variant exhaustiveness.
+ * `RenderNodeTest.coversEveryComponentVariant` pins the 25-variant exhaustiveness.
  */
 @Composable
 internal fun dispatchComponent(
@@ -109,7 +109,7 @@ internal fun dispatchComponent(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
     parent: RenderParent,
 ) {
     when {

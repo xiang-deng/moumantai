@@ -7,6 +7,7 @@ package moumantai.v1;
 import "google/protobuf/struct.proto";
 import "moumantai/v1/components.proto";
 import "moumantai/v1/enums.proto";
+import "moumantai/v1/stamp.proto";
 
 option java_package = "com.moumantai.protocol.v1";
 
@@ -24,9 +25,10 @@ message AppInfo {
   string icon = 3;
   // Pager position (0-indexed).
   int32 position = 4;
-  // Optional M3 brand seed (hex color, e.g. "#4CAF50"). PWA + Android derive
-  // a full tonal scheme from this and apply it when the app is foregrounded.
-  // Wear-OS and ESP32 intentionally ignore this field.
+  // Optional M3 brand seed (hex color, e.g. "#4CAF50"). The PWA derives a full
+  // tonal scheme from this and applies it when the app is foregrounded.
+  // Android, Wear-OS and ESP32 ignore the field: Android has never read it
+  // (this comment used to claim it did), and the other two are deliberate.
   optional string theme_seed = 5;
   // Live vs. draft variant. Unset == LIVE. DRAFT entries are appended only for
   // dev clients previewing a new-app draft (edit drafts reuse the live entry).
@@ -41,6 +43,7 @@ message AppInfo {
 // Server sends the full app list at handshake and when apps change.
 message AppListMsg {
   repeated AppInfo apps = 1;
+  Stamp stamp = 100;
 }
 
 // ---------------------------------------------------------------------------
@@ -85,6 +88,7 @@ message FaceUpdateMsg {
   // Live vs. draft variant. Unset == LIVE. DRAFT face updates are sent only to
   // clients previewing this app's draft (per-client broadcast routing).
   optional AppVariant variant = 6;
+  Stamp stamp = 100;
 }
 
 // ---------------------------------------------------------------------------
@@ -97,7 +101,7 @@ message NavigateMsg {
   string app_id = 1;
   // Optional target face id within the app.
   optional string face_id = 2;
-  // Monotonic server seq (durable).
+  // Not set by this host (v1's durable seq); a client must not depend on it.
   optional int64 seq = 3;
 }
 
@@ -107,6 +111,12 @@ message NavigateMsg {
 message ViewingMsg {
   // 'home' or 'app:<app_id>'.
   string scope = 1;
+  // The face inside `scope` the device is showing. Absent == the whole scope
+  // (a client that does not track faces, or a scope with a single face).
+  optional string face_id = 2;
+  // View-state the device is showing `face_id` with — the same bag the
+  // synthesized `view_<faceId>` tool writes. Absent == the face's defaults.
+  google.protobuf.Struct params = 3;
 }
 
 // ---------------------------------------------------------------------------

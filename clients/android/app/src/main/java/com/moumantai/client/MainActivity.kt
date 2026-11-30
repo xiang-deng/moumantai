@@ -15,7 +15,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -108,7 +110,14 @@ private fun MoumantaiScreen(viewModel: AppViewModel = viewModel()) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(viewModel) {
         viewModel.transientNotice.collect { notice ->
-            snackbarHostState.showSnackbar(notice)
+            val result = snackbarHostState.showSnackbar(
+                message = notice.text,
+                actionLabel = notice.actionLabel,
+                // A button the user cannot reach before the snackbar leaves is
+                // no recovery at all, so an actionable notice stays longer.
+                duration = if (notice.actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) notice.action?.invoke()
         }
     }
 
@@ -153,7 +162,7 @@ private fun MoumantaiScreen(viewModel: AppViewModel = viewModel()) {
         activeAppIndex = activeAppIndex,
         onAppChanged = { index -> viewModel.switchApp(index) },
         onFaceChanged = { appId, faceIndex -> viewModel.switchFace(appId, faceIndex) },
-        dispatch = { action, itemScope -> viewModel.sendAction(action, itemScope) },
+        dispatch = { componentId, action, itemScope -> viewModel.sendAction(componentId, action, itemScope) },
         setFormValue = { key, value -> viewModel.setFormValueOnActiveFace(key, value) },
         chatMessagesByApp = chatMessagesByApp,
         voiceState = voiceState,

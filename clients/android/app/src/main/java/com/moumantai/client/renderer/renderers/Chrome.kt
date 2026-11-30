@@ -65,7 +65,7 @@ fun ScaffoldRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val topBarId = c.top_bar
     val bodyId = c.body
@@ -158,7 +158,7 @@ private fun ScaffoldBodyList(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val bodyDef = components[bodyId]
     val bodyColumn = bodyDef?.column
@@ -230,7 +230,7 @@ private fun ScaffoldBodyCanvas(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     Box(
         modifier = bodyModifier.padding(horizontal = LocalDimensions.current.spacingM),
@@ -280,7 +280,7 @@ private fun ScaffoldBodyCanvas(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TopBarRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: TopBarComponent,
     @Suppress("UNUSED_PARAMETER") parent: RenderParent,
     components: Map<String, ComponentDef>,
@@ -288,7 +288,7 @@ fun TopBarRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val title = resolveDynamic(c.title, data, itemScope) ?: ""
     val hasNavAction = c.navigation_action != null
@@ -310,8 +310,10 @@ fun TopBarRenderer(
 
     val navIcon: @Composable () -> Unit = {
         if (hasNavAction) {
+            // `navigation_action` is an inline Action on the bar itself, not a
+            // child component, so the TopBar's own id IS the tap identity.
             IconButton(onClick = {
-                dispatch(c.navigation_action, itemScope)
+                dispatch(componentId, c.navigation_action, itemScope)
             }) {
                 Icon(
                     imageVector = lookupMaterialIcon(navIconName),

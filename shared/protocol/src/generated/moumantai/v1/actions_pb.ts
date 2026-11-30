@@ -19,11 +19,11 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file moumantai/v1/actions.proto.
  */
 export const file_moumantai_v1_actions: GenFile = /*@__PURE__*/
-  fileDesc("Chptb3VtYW50YWkvdjEvYWN0aW9ucy5wcm90bxIMbW91bWFudGFpLnYxInMKBkFjdGlvbhIMCgR0b29sGAEgASgJEiUKBGFyZ3MYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0Eh4KEWVzY2FsYXRpb25fcHJvbXB0GAMgASgJSACIAQFCFAoSX2VzY2FsYXRpb25fcHJvbXB0IrIBCg1JbnZva2VUb29sTXNnEhEKCXRvb2xfbmFtZRgBIAEoCRIlCgRhcmdzGAIgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIWCg5zb3VyY2VfZmFjZV9pZBgDIAEoCRIZChFjbGllbnRfcmVxdWVzdF9pZBgEIAEoCRIeChFlc2NhbGF0aW9uX3Byb21wdBgFIAEoCUgAiAEBQhQKEl9lc2NhbGF0aW9uX3Byb21wdEIbChljb20ubW91bWFudGFpLnByb3RvY29sLnYxYgZwcm90bzM", [file_google_protobuf_struct]);
+  fileDesc("Chptb3VtYW50YWkvdjEvYWN0aW9ucy5wcm90bxIMbW91bWFudGFpLnYxIp0BCgZBY3Rpb24SDAoEdG9vbBgBIAEoCRIlCgRhcmdzGAIgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIiChFlc2NhbGF0aW9uX3Byb21wdBgDIAEoCUICGAFIAIgBARIWCglhc2tfYWdlbnQYBCABKAlIAYgBAUIUChJfZXNjYWxhdGlvbl9wcm9tcHRCDAoKX2Fza19hZ2VudCLKAQoNSW52b2tlVG9vbE1zZxIVCgl0b29sX25hbWUYASABKAlCAhgBEikKBGFyZ3MYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0QgIYARIaCg5zb3VyY2VfZmFjZV9pZBgDIAEoCUICGAESHQoRY2xpZW50X3JlcXVlc3RfaWQYBCABKAlCAhgBEiIKEWVzY2FsYXRpb25fcHJvbXB0GAUgASgJQgIYAUgAiAEBOgIYAUIUChJfZXNjYWxhdGlvbl9wcm9tcHRCGwoZY29tLm1vdW1hbnRhaS5wcm90b2NvbC52MWIGcHJvdG8z", [file_google_protobuf_struct]);
 
 /**
  * Action carried inside every interactive component. The dispatcher resolves
- * `{path: "..."}` placeholders in `args` and sends an `InvokeToolMsg`.
+ * `{path: "..."}` placeholders in `args` and sends an `InvokeActionMsg`.
  * `tool` is either an app-defined tool name or the framework-synthesized
  * `view_<faceId>` for view steering.
  *
@@ -47,13 +47,22 @@ export type Action = Message<"moumantai.v1.Action"> & {
   args?: JsonObject | undefined;
 
   /**
-   * Author-supplied prompt sent verbatim to the user when the tool reports
-   * missing-required args. Skips the LLM escalation turn. Absent → normal
-   * LLM-driven escalation.
+   * DEPRECATED — superseded by `ask_agent`. v1 posted this verbatim instead of
+   * running the LLM escalation turn; v2's UI-action path never reads it. The
+   * field stays on the wire (additive-only) so v1 clients keep parsing.
    *
-   * @generated from field: optional string escalation_prompt = 3;
+   * @generated from field: optional string escalation_prompt = 3 [deprecated = true];
+   * @deprecated
    */
   escalationPrompt?: string | undefined;
+
+  /**
+   * Author-supplied prompt when the user should talk to the agent instead of
+   * a direct tool call. Replaces escalation_prompt for v2 authors.
+   *
+   * @generated from field: optional string ask_agent = 4;
+   */
+  askAgent?: string | undefined;
 };
 
 /**
@@ -64,48 +73,57 @@ export const ActionSchema: GenMessage<Action> = /*@__PURE__*/
   messageDesc(file_moumantai_v1_actions, 0);
 
 /**
- * Sent by the client when a user action fires. The server deduplicates on
- * `(conversation_id, client_request_id)`, executes the tool via the same
- * `executeTool` path the agent loop uses, and broadcasts a face refresh.
+ * RETIRED — v1's tap envelope, superseded by `InvokeActionMsg`.
+ *
+ * The host answers `invoke_tool` with a protocol error and nothing else: there
+ * is no `executeTool` path any more, dedup is per-scope on `client_command_id`
+ * through a bounded tap ledger rather than `(conversation_id,
+ * client_request_id)`, and nothing is "cached for 24h". The message and its
+ * oneof tag stay on the wire because removing either would break parsing for a
+ * client built against an older descriptor; every field below is dead.
  *
  * @generated from message moumantai.v1.InvokeToolMsg
+ * @deprecated
  */
 export type InvokeToolMsg = Message<"moumantai.v1.InvokeToolMsg"> & {
   /**
-   * Tool to invoke. Must exist in the active app's tool registry, or be the
-   * synthesized `view_<faceId>` for the active app.
+   * Tool to invoke.
    *
-   * @generated from field: string tool_name = 1;
+   * @generated from field: string tool_name = 1 [deprecated = true];
+   * @deprecated
    */
   toolName: string;
 
   /**
    * Tool arguments (already resolved client-side).
    *
-   * @generated from field: google.protobuf.Struct args = 2;
+   * @generated from field: google.protobuf.Struct args = 2 [deprecated = true];
+   * @deprecated
    */
   args?: JsonObject | undefined;
 
   /**
-   * Face id the action originated from (used for transcript context and
-   * scoping the synthesized view-tool to the right face).
+   * Face id the action originated from.
    *
-   * @generated from field: string source_face_id = 3;
+   * @generated from field: string source_face_id = 3 [deprecated = true];
+   * @deprecated
    */
   sourceFaceId: string;
 
   /**
-   * Client-generated UUID for idempotent dedup. Result cached for 24h.
+   * Client-generated UUID. `InvokeActionMsg.client_command_id` replaces it.
    *
-   * @generated from field: string client_request_id = 4;
+   * @generated from field: string client_request_id = 4 [deprecated = true];
+   * @deprecated
    */
   clientRequestId: string;
 
   /**
-   * Forwarded from `Action.escalation_prompt`. When set, server posts this
-   * string instead of running the LLM escalation turn.
+   * Forwarded from the equally dead `Action.escalation_prompt`. v2 runs the
+   * escalation turn instead of posting an author-supplied string.
    *
-   * @generated from field: optional string escalation_prompt = 5;
+   * @generated from field: optional string escalation_prompt = 5 [deprecated = true];
+   * @deprecated
    */
   escalationPrompt?: string | undefined;
 };
@@ -113,6 +131,7 @@ export type InvokeToolMsg = Message<"moumantai.v1.InvokeToolMsg"> & {
 /**
  * Describes the message moumantai.v1.InvokeToolMsg.
  * Use `create(InvokeToolMsgSchema)` to create a new message.
+ * @deprecated
  */
 export const InvokeToolMsgSchema: GenMessage<InvokeToolMsg> = /*@__PURE__*/
   messageDesc(file_moumantai_v1_actions, 1);

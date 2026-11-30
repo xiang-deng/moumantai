@@ -9,14 +9,18 @@
  * Device class: `PHONE`.
  */
 
-import { create, fromBinary, toBinary, type MessageInitShape } from '@bufbuild/protobuf'
+import {
+  create,
+  fromBinary,
+  toBinary,
+  type JsonObject,
+  type MessageInitShape,
+} from '@bufbuild/protobuf'
 import {
   AudioFormat,
   BinaryFrameType,
   type AppListMsg,
   type ChatHistoryMsg,
-  type ChatMessage,
-  type ChatWindowMsg,
   ClientHelloSchema,
   type ClientMessage,
   ClientMessageSchema,
@@ -34,7 +38,7 @@ import {
   type ServerHello,
   type ServerMessage,
   ServerMessageSchema,
-  InvokeToolMsgSchema,
+  InvokeActionMsgSchema,
   TTSRequestSchema,
   ViewingMsgSchema,
   type VoiceState,
@@ -43,13 +47,16 @@ import {
   type DraftStateChanged,
   type DraftActionResult,
   type ChatTodosUpdate,
+  type ProjectionSnapshot,
+  type ProjectionDelta,
+  type UiActionResult,
+  ProjectionSnapshotRequestSchema,
   PreviewOptInRequestSchema,
   DraftReloadRequestSchema,
   DraftPromoteRequestSchema,
   DraftDiscardRequestSchema,
   DraftTurnCancelRequestSchema,
 } from '@moumantai/protocol/generated/moumantai/v1'
-import type { JsonObject } from '@bufbuild/protobuf'
 import {
   audioChunkHeader,
   decodeAudioHeader,
@@ -113,7 +120,22 @@ function getOrCreateDeviceId(): string {
   }
 }
 
-export type SendDroppedKind = 'invokeTool' | 'chatInput' | 'other'
+export type SendDroppedKind = 'invokeAction' | 'chatInput' | 'other'
+
+/**
+ * How many offline chat sends to hold. Android's on-disk queue keeps 20
+ * (`OfflineQueue.MAX_ITEMS`); this one is in memory, so it also dies with the
+ * tab — deliberately matching the ESP32 panel, whose queue is a RAM ring that
+ * does not survive a reboot either.
+ */
+const OFFLINE_CHAT_MAX = 20
+
+/**
+ * The `error` of the `DraftActionResult` this client makes up when the host
+ * never answered — distinct from a refusal the host actually sent.
+ */
+export const DRAFT_ACTION_TIMEOUT = 'timeout'
+
 export type AudioFormatLabel = 'pcm16'
 
 interface DeviceProfileInput {
@@ -128,8 +150,6 @@ const AUDIO_FORMAT_TO_PROTO: Record<AudioFormatLabel, AudioFormat> = {
 export class WebSocketTransport {
   private ws: WebSocket | null = null
   private serverUrl: string
-  private chatCallbacks = new Set<(msg: ChatMessage) => void>()
-  private chatWindowCallbacks = new Set<(msg: ChatWindowMsg) => void>()
   private chatHistoryCallbacks = new Set<(msg: ChatHistoryMsg) => void>()
   private voiceStateCallbacks = new Set<(msg: VoiceState) => void>()
   private appListCallbacks = new Set<(msg: AppListMsg) => void>()
@@ -139,15 +159,28 @@ export class WebSocketTransport {
   private helloOkCallbacks = new Set<(msg: ServerHello) => void>()
   private errorCallbacks = new Set<(msg: ErrorMessage) => void>()
   private uiActionEscalatedCallbacks = new Set<(msg: UiActionEscalated) => void>()
+  private uiActionResultCallbacks = new Set<(msg: UiActionResult) => void>()
+  private projectionSnapshotCallbacks = new Set<(msg: ProjectionSnapshot) => void>()
+  private projectionDeltaCallbacks = new Set<(msg: ProjectionDelta) => void>()
   private draftStateChangedCallbacks = new Set<(msg: DraftStateChanged) => void>()
   private chatTodosUpdateCallbacks = new Set<(msg: ChatTodosUpdate) => void>()
   private sendDroppedCallbacks = new Set<(kind: SendDroppedKind) => void>()
+  /** Chat sends made while the socket was down, oldest first. */
+  private offlineChat: MessageInitShape<typeof ClientMessageSchema>[] = []
+  /**
+   * Each scope's current conversation, from its latest chat snapshot. Held
+   * here, beside the queue it stamps, because only a queued send claims one.
+   */
+  private conversationIdByScope = new Map<string, string>()
   private closeCallbacks = new Set<() => void>()
   private pairingRequiredCallbacks = new Set<(code: string) => void>()
   private audioChunkCallbacks = new Set<
     (data: ArrayBuffer, sampleRate: number, final: boolean) => void
   >()
+  /** The one outstanding draft request's resolver, per draft (see `sendDraftAction`). */
   private draftActionPending = new Map<string, (r: DraftActionResult) => void>()
+  /** The last draft request queued per draft; the next one waits for it. */
+  private draftActionTail = new Map<string, Promise<DraftActionResult>>()
   private sessionId: string | null = null
   private readonly deviceId: string = getOrCreateDeviceId()
   private lastProfile: DeviceProfileInput | null = null
@@ -167,7 +200,16 @@ export class WebSocketTransport {
     return this.deviceId.slice(-4).toUpperCase()
   }
 
+  /**
+   * An explicitly-passed URL wins for the life of the transport. Without this
+   * `connect()`'s re-resolve silently overwrote it with the same-origin
+   * default, so the constructor argument only ever held until the first
+   * connect. The app passes nothing and relies on the re-resolve.
+   */
+  private readonly explicitUrl: string | null
+
   constructor(serverUrl?: string) {
+    this.explicitUrl = serverUrl ?? null
     this.serverUrl = serverUrl ?? resolveDefaultServerUrl()
   }
 
@@ -189,7 +231,9 @@ export class WebSocketTransport {
       document.addEventListener('visibilitychange', this.visibilityHandler)
     }
     // Re-resolve in case serverUrl changed in Settings since construction.
-    this.serverUrl = resolveDefaultServerUrl() || this.serverUrl
+    if (this.explicitUrl === null) {
+      this.serverUrl = resolveDefaultServerUrl() || this.serverUrl
+    }
     this.openSocket()
   }
 
@@ -249,40 +293,82 @@ export class WebSocketTransport {
     this.sendClientMessage({ payload: { case: 'chatInput', value } })
   }
 
-  sendFetchOlder(scope: string, beforeSeq: bigint, limit: number = 50): void {
-    const value = create(FetchOlderMsgSchema, { scope, beforeSeq, limit })
-    this.sendClientMessage({ payload: { case: 'fetchOlder', value } })
+  /** Drop what is held for a scope that is gone for good — an ended draft's edit scope. */
+  forgetScope(scope: string): void {
+    this.conversationIdByScope.delete(scope)
   }
 
-  sendViewing(scope: string): void {
-    const value = create(ViewingMsgSchema, { scope })
+  /** Ask for the page before `beforeSeq`. `false` when the socket was down and nothing was sent. */
+  sendFetchOlder(scope: string, beforeSeq: bigint, limit: number = 50): boolean {
+    const value = create(FetchOlderMsgSchema, { scope, beforeSeq, limit })
+    return this.sendClientMessage({ payload: { case: 'fetchOlder', value } })
+  }
+
+  /**
+   * Declare what this device is showing.
+   *
+   * `faceId` + `params` are what let the server scope a face resolution to one
+   * device (T5.5); a client that only tracks scopes may omit both, and the
+   * server treats that as "the whole scope".
+   */
+  sendViewing(scope: string, faceId?: string, params?: Record<string, unknown>): void {
+    const value = create(ViewingMsgSchema, {
+      scope,
+      ...(faceId ? { faceId } : {}),
+      // A Struct field is a `JsonObject`; the caller's params come out of
+      // Struct-shaped face data, so this narrows rather than converts.
+      ...(params && Object.keys(params).length > 0 ? { params: params as JsonObject } : {}),
+    })
     this.sendClientMessage({ payload: { case: 'viewing', value } })
   }
 
-  sendResetConversation(scope: string, kind: 'chat' | 'dev' = 'chat'): void {
-    const value = create(ResetConversationMsgSchema, {
-      scope,
-      // Omit kind for CHAT — proto3 default enum is CHAT.
-      ...(kind === 'dev' ? { kind: ChatKind.DEV } : {}),
-    })
+  /** Reset one conversation. A draft's dev thread is reset by its own `edit:<draftId>` scope. */
+  sendResetConversation(scope: string): void {
+    const value = create(ResetConversationMsgSchema, { scope })
     this.sendClientMessage({ payload: { case: 'resetConversation', value } })
   }
 
-  sendInvokeTool(
-    toolName: string,
-    args: Record<string, unknown> | undefined,
+  /**
+   * Send one tap.
+   *
+   * `inputs` rides as a `google.protobuf.Struct` (T5.5) — protobuf-es models
+   * one as a plain JSON object, so there is no JSON-in-bytes hop any more.
+   * `appId` and `appBuild` are the two halves of what the user was looking at:
+   * which app, and which build of it (from the last `FaceUpdateMsg.stamp`).
+   * A build of `0` means this client has not rendered a stamped face for that
+   * app, and the field is left off rather than sent as zero — absent is "no
+   * claim", which the host can tell apart from a claim that happens to be 0.
+   */
+  sendInvokeAction(
+    actionId: string,
+    inputs: Record<string, unknown> | undefined,
     sourceFaceId: string,
-    clientRequestId: string,
-    escalationPrompt?: string,
+    clientCommandId: string,
+    askAgent?: boolean,
+    appBuild = 0,
+    appId = '',
   ): void {
-    const value = create(InvokeToolMsgSchema, {
-      toolName,
-      args: args as JsonObject | undefined,
-      sourceFaceId,
-      clientRequestId,
-      ...(escalationPrompt !== undefined ? { escalationPrompt } : {}),
+    const value = create(InvokeActionMsgSchema, {
+      faceId: sourceFaceId,
+      actionId,
+      clientCommandId,
+      // Both halves of what the user was looking at. `app_id` stops the host
+      // having to infer the app from a view scope that another actor can move
+      // while this tap is in flight; `app_build` is omitted rather than sent
+      // as 0, because absent means "no claim" and 0 no longer means anything.
+      appId,
+      ...(appBuild > 0 ? { appBuild: BigInt(appBuild) } : {}),
+      ...(inputs && Object.keys(inputs).length > 0 ? { inputs: inputs as JsonObject } : {}),
+      ...(askAgent ? { ask: true } : {}),
     })
-    this.sendClientMessage({ payload: { case: 'invokeTool', value } })
+    this.sendClientMessage({ payload: { case: 'invokeAction', value } })
+  }
+
+  sendProjectionSnapshotRequest(scope: string, kind = 2): void {
+    const value = create(ProjectionSnapshotRequestSchema, {
+      resource: { kind, scope },
+    })
+    this.sendClientMessage({ payload: { case: 'projectionSnapshotRequest', value } })
   }
 
   sendAudioInput(
@@ -305,7 +391,31 @@ export class WebSocketTransport {
     this.sendClientMessage({ payload: { case: 'ttsRequest', value } })
   }
 
+  /**
+   * One draft request, answered by the `DraftActionResult` for its draft.
+   *
+   * The result names only the draft, so two requests outstanding on one draft
+   * cannot be told apart: the first answer would settle the second request's
+   * promise and strand the first's. A request is therefore sent only once the
+   * one before it on the same draft has settled (answered or timed out). Every
+   * draft request goes through here — the chips, Stop, the Live toggle, the
+   * opt-in renewal on announcement.
+   */
   private sendDraftAction(
+    draftId: string,
+    payload: MessageInitShape<typeof ClientMessageSchema>['payload'],
+  ): Promise<DraftActionResult> {
+    const before = this.draftActionTail.get(draftId)
+    const request = () => this.requestDraftAction(draftId, payload)
+    const result = before ? before.then(request) : request()
+    this.draftActionTail.set(draftId, result)
+    void result.then(() => {
+      if (this.draftActionTail.get(draftId) === result) this.draftActionTail.delete(draftId)
+    })
+    return result
+  }
+
+  private requestDraftAction(
     draftId: string,
     payload: MessageInitShape<typeof ClientMessageSchema>['payload'],
   ): Promise<DraftActionResult> {
@@ -316,7 +426,7 @@ export class WebSocketTransport {
           $typeName: 'moumantai.v1.DraftActionResult',
           draftId,
           ok: false,
-          error: 'timeout',
+          error: DRAFT_ACTION_TIMEOUT,
         })
       }, 15000)
       this.draftActionPending.set(draftId, (result) => {
@@ -352,18 +462,6 @@ export class WebSocketTransport {
     return this.sendDraftAction(draftId, { case: 'draftTurnCancel', value })
   }
 
-  onChatMessage(callback: (msg: ChatMessage) => void): () => void {
-    this.chatCallbacks.add(callback)
-    return () => {
-      this.chatCallbacks.delete(callback)
-    }
-  }
-  onChatWindow(callback: (msg: ChatWindowMsg) => void): () => void {
-    this.chatWindowCallbacks.add(callback)
-    return () => {
-      this.chatWindowCallbacks.delete(callback)
-    }
-  }
   onChatHistory(callback: (msg: ChatHistoryMsg) => void): () => void {
     this.chatHistoryCallbacks.add(callback)
     return () => {
@@ -424,6 +522,24 @@ export class WebSocketTransport {
     this.uiActionEscalatedCallbacks.add(callback)
     return () => {
       this.uiActionEscalatedCallbacks.delete(callback)
+    }
+  }
+  onUiActionResult(callback: (msg: UiActionResult) => void): () => void {
+    this.uiActionResultCallbacks.add(callback)
+    return () => {
+      this.uiActionResultCallbacks.delete(callback)
+    }
+  }
+  onProjectionSnapshot(callback: (msg: ProjectionSnapshot) => void): () => void {
+    this.projectionSnapshotCallbacks.add(callback)
+    return () => {
+      this.projectionSnapshotCallbacks.delete(callback)
+    }
+  }
+  onProjectionDelta(callback: (msg: ProjectionDelta) => void): () => void {
+    this.projectionDeltaCallbacks.add(callback)
+    return () => {
+      this.projectionDeltaCallbacks.delete(callback)
     }
   }
   onDraftStateChanged(callback: (msg: DraftStateChanged) => void): () => void {
@@ -577,10 +693,23 @@ export class WebSocketTransport {
         this.handleHelloOk(variant.value)
         return
       case 'chat':
-        for (const cb of this.chatCallbacks) cb(variant.value)
-        return
       case 'chatWindow':
-        for (const cb of this.chatWindowCallbacks) cb(variant.value)
+      case 'chatUpdate':
+        return
+      case 'projectionSnapshot':
+        if (variant.value.payload.case === 'chat') {
+          this.conversationIdByScope.set(
+            variant.value.resource?.scope || 'home',
+            variant.value.payload.value.conversationId,
+          )
+        }
+        for (const cb of this.projectionSnapshotCallbacks) cb(variant.value)
+        return
+      case 'projectionDelta':
+        for (const cb of this.projectionDeltaCallbacks) cb(variant.value)
+        return
+      case 'uiActionResult':
+        for (const cb of this.uiActionResultCallbacks) cb(variant.value)
         return
       case 'chatHistory':
         for (const cb of this.chatHistoryCallbacks) cb(variant.value)
@@ -630,6 +759,7 @@ export class WebSocketTransport {
     this.sessionId = msg.sessionId || null
     this.pairingPending = false
     this.pairingBurstDeadline = 0
+    this.flushOfflineChat()
     for (const cb of this.helloOkCallbacks) cb(msg)
   }
 
@@ -646,7 +776,16 @@ export class WebSocketTransport {
     let decoded: ServerMessage
     try {
       decoded = fromBinary(ServerMessageSchema, new Uint8Array(data))
-    } catch {
+    } catch (err) {
+      // An undecodable frame means the client and host disagree about the
+      // schema — a stale PWA against a newer host, or a corrupted frame.
+      // Dropping it in silence made that look like a host that had simply gone
+      // quiet, with nothing in the console to say otherwise.
+      console.warn(
+        `[ws-transport] dropped an undecodable ${data.byteLength}-byte frame ` +
+          `(first byte 0x${firstByte?.toString(16) ?? '??'}):`,
+        err,
+      )
       return
     }
     this.dispatchMessage(decoded)
@@ -669,16 +808,67 @@ export class WebSocketTransport {
     }
   }
 
-  private sendClientMessage(init: MessageInitShape<typeof ClientMessageSchema>): void {
+  /**
+   * Hold a chat send until the socket is back.
+   *
+   * The replay reuses the ORIGINAL `clientMsgId`, which is what makes it a
+   * retry rather than a second message: the host keys its idempotency receipt
+   * on that id and answers a duplicate with the current chat window instead of
+   * opening another turn. A send that arrives without one gets an id here —
+   * without a key, a replay would double the user's message in the log.
+   *
+   * It also claims the conversation the scope was on when the message was
+   * typed (`originConversationId`), so a host whose conversation has since
+   * moved on refuses the replay instead of answering it out of context. No
+   * snapshot yet, or an empty id, is no claim.
+   */
+  private enqueueOfflineChat(init: MessageInitShape<typeof ClientMessageSchema>): void {
+    const value = init.payload?.value as
+      | { scope?: string; clientMsgId?: string; originConversationId?: string }
+      | undefined
+    if (value && !value.clientMsgId) value.clientMsgId = crypto.randomUUID()
+    const conversationId = this.conversationIdByScope.get(value?.scope ?? '')
+    if (value && conversationId) value.originConversationId = conversationId
+    if (this.offlineChat.length >= OFFLINE_CHAT_MAX) this.offlineChat.shift()
+    this.offlineChat.push(init)
+  }
+
+  /**
+   * Replay what was typed while offline, oldest first.
+   *
+   * Runs on `helloOk` rather than on `onopen`: the socket is open before the
+   * server has accepted the hello, and a message sent in that window is
+   * answered with a protocol error rather than a turn. The buffer is taken
+   * and cleared up front, so a socket that drops mid-replay re-enqueues the
+   * remainder through the normal path instead of looping on it.
+   */
+  private flushOfflineChat(): void {
+    if (this.offlineChat.length === 0) return
+    const pending = this.offlineChat
+    this.offlineChat = []
+    for (const init of pending) this.sendClientMessage(init)
+  }
+
+  /** Send one message; `false` when the socket was down and it was dropped (or queued). */
+  private sendClientMessage(init: MessageInitShape<typeof ClientMessageSchema>): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       const kase = init.payload?.case
-      const kind: SendDroppedKind = kase === 'invokeTool' || kase === 'chatInput' ? kase : 'other'
+      const kind: SendDroppedKind = kase === 'invokeAction' || kase === 'chatInput' ? kase : 'other'
+      // Chat is the one kind worth replaying, and the one every other client
+      // queues — Android and Wear persist it, and even the ESP32 panel keeps a
+      // RAM ring for chat text. A tap is not queued: its `appBuild` claim is
+      // stale by the time the socket returns, and the user has usually moved
+      // on. A `viewing` announcement is not queued either — replaying it would
+      // assert a past screen as the current one, and the reconnect path sends
+      // a fresh one anyway. Both of those say so honestly in their toast.
+      if (kase === 'chatInput') this.enqueueOfflineChat(init)
       for (const cb of this.sendDroppedCallbacks) cb(kind)
-      return
+      return false
     }
     const msg = create(ClientMessageSchema, init)
     const bytes = toBinary(ClientMessageSchema, msg)
     this.ws.send(bytes)
+    return true
   }
 
   private scheduleReconnect(): void {

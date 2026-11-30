@@ -31,9 +31,10 @@ import kotlin.Suppress
 import okio.ByteString
 
 /**
- * Server → client incremental status update for an existing user row — sent
- * when a turn transitions state without a new chat row. Broadcast to every
- * socket in the scope for multi-device coherence.
+ * LEGACY — no longer sent. v1's per-row status update: a v2 host carries turn
+ * state as `ChatSnapshot.turn_status` / `ChatDelta.turn_status` and a row's
+ * own `ChatWindowEntry.status`. Clients ignore a `ServerMessage.chat_update`
+ * frame; the message and its tag stay (additive-only).
  */
 public class ChatUpdateMsg(
   /**

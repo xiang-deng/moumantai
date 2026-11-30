@@ -1,0 +1,53 @@
+{
+  "name": "@moumantai/cli",
+  "description": "Moumantai command line: profile init, host start, and app management.",
+  "version": "0.2.0",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "moumantai": "./lib/bin.js"
+  },
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "node ../../scripts/clean-lib.mjs .",
+    "prepack": "npm run clean && npm run build"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis-plugin-include": "^1.1.0",
+    "@deepseek-ai/dsh": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-app-boot": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-authorization": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-credentials": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-credentials-local": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-storage-domain": "0.2.2-rc.5",
+    "@moumantai/app-tools": "0.2.0",
+    "@moumantai/dsh-kernel": "0.2.0",
+    "@moumantai/dsh-plugin": "0.2.0",
+    "@moumantai/runtime": "0.2.0",
+    "yaml": "^2.9.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/cordis-plugin-loader": "1.1.0",
+    "@moumantai/test-support": "0.2.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.0.18"
+  }
+}

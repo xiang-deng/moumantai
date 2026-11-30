@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -126,15 +127,28 @@ def build_harness(cases: list[dict]) -> str:
 
 def find_compiler() -> list[str] | None:
     """Return a compiler invocation prefix, or None if nothing found."""
+    # An explicit $CC wins, and may carry arguments (`CC="zig cc"`).
+    env_cc = os.environ.get("CC", "").strip()
+    if env_cc:
+        parts = shlex.split(env_cc)
+        if parts and shutil.which(parts[0]):
+            return parts
     for cc in ("gcc", "cc", "clang"):
         if shutil.which(cc):
             return [cc]
     # Windows: try cl.exe (MSVC)
     if shutil.which("cl"):
         return ["cl"]
+    # `zig cc` is a complete clang plus a bundled libc, so it is the one
+    # candidate that needs nothing else installed — on Windows it targets
+    # mingw-w64 and therefore has headers, which a bare LLVM does not.
+    if shutil.which("zig"):
+        return ["zig", "cc"]
     # Windows with WSL: try wsl gcc as a last resort
     if os.name == "nt" and shutil.which("wsl"):
-        result = subprocess.run(["wsl", "which", "gcc"], capture_output=True, text=True)
+        result = subprocess.run(
+            ["wsl", "which", "gcc"], capture_output=True, text=True, check=False
+        )
         if result.returncode == 0:
             return ["wsl", "gcc"]
     return None
@@ -179,10 +193,12 @@ def compile_and_run(harness_src: str) -> tuple[bool, str]:
                 "-o",
                 exe_wsl,
             ]
-            result = subprocess.run(cmd, capture_output=True, text=True)
+            result = subprocess.run(cmd, capture_output=True, text=True, check=False)
             if result.returncode != 0:
                 return False, f"Compile failed:\n{result.stdout}\n{result.stderr}"
-            result = subprocess.run(["wsl", exe_wsl], capture_output=True, text=True)
+            result = subprocess.run(
+                ["wsl", exe_wsl], capture_output=True, text=True, check=False
+            )
             output = result.stdout + result.stderr
             return result.returncode == 0, output
 
@@ -207,11 +223,11 @@ def compile_and_run(harness_src: str) -> tuple[bool, str]:
                 str(exe),
             ]
 
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        result = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if result.returncode != 0:
             return False, f"Compile failed:\n{result.stdout}\n{result.stderr}"
 
-        result = subprocess.run([str(exe)], capture_output=True, text=True)
+        result = subprocess.run([str(exe)], capture_output=True, text=True, check=False)
         output = result.stdout + result.stderr
         return result.returncode == 0, output
 

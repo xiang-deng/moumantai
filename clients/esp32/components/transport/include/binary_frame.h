@@ -13,13 +13,19 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include "moumantai/v1/chat.pb.h"
+#include "moumantai/v1/enums.pb.h"
 
 /* --------------------------------------------------------------------------
- * Frame types — match `moumantai.v1.BinaryFrameType` enum on the wire.
+ * Frame types — aliases of the generated `moumantai.v1.BinaryFrameType`.
+ *
+ * These used to be hand-written `0x01` / `0x02` under a comment promising they
+ * matched the enum. A comment is not a constraint: the generated header is,
+ * and it comes from the same `.proto` the server encodes from. Same pattern
+ * `transport_limits.h` already uses for `VoiceStateValue`.
  * ----------------------------------------------------------------------- */
 
-#define BINARY_FRAME_AUDIO 0x01
-#define BINARY_FRAME_IMAGE 0x02
+#define BINARY_FRAME_AUDIO moumantai_v1_BinaryFrameType_BINARY_FRAME_TYPE_AUDIO
+#define BINARY_FRAME_IMAGE moumantai_v1_BinaryFrameType_BINARY_FRAME_TYPE_IMAGE
 
 /**
  * Decoded binary frame. `header` carries the typed AudioChunkHeader; `payload`

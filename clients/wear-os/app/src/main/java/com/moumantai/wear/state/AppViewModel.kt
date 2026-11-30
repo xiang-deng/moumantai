@@ -11,16 +11,21 @@ import com.moumantai.protocol.v1.AppListMsg
 import com.moumantai.protocol.v1.ChatHistoryMsg
 import com.moumantai.protocol.v1.ChatMessage
 import com.moumantai.protocol.v1.ChatRole
-import com.moumantai.protocol.v1.ChatUpdateMsg
-import com.moumantai.protocol.v1.ChatWindowMsg
+import com.moumantai.protocol.v1.ChatWindowEntry
 import com.moumantai.protocol.v1.ErrorMessage
 import com.moumantai.protocol.v1.FaceListMsg
 import com.moumantai.protocol.v1.FaceUpdateMsg
 import com.moumantai.protocol.v1.NavigateMsg
+import com.moumantai.protocol.v1.ProjectionDelta
+import com.moumantai.protocol.v1.ProjectionResourceKind
+import com.moumantai.protocol.v1.ProjectionSnapshot
 import com.moumantai.protocol.v1.ProtocolErrorCode
 import com.moumantai.protocol.v1.ResetNoticeMsg
+import com.moumantai.protocol.v1.Stamp
 import com.moumantai.protocol.v1.TurnStatus
 import com.moumantai.protocol.v1.UiActionEscalated
+import com.moumantai.protocol.v1.UiActionResult
+import com.moumantai.protocol.v1.UiActionStatus
 import com.moumantai.protocol.v1.VoiceState
 import com.moumantai.protocol.v1.VoiceStateValue
 import com.moumantai.wear.audio.AudioConfig
@@ -41,6 +46,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+/**
+ * A transient message, plus the one thing the user can do about it.
+ *
+ * [action] runs when the banner's button is tapped; a null [actionLabel] means
+ * the notice is informational and the banner is dismiss-only. Notices carry an
+ * action because a tap answered `missing_inputs` or `busy` is recoverable —
+ * the client already knows exactly what to re-send.
+ */
+data class TransientNotice(
+    val text: String,
+    val actionLabel: String? = null,
+    val action: (() -> Unit)? = null,
+)
 
 /**
  * Central state holder for the Moumantai Wear OS client.
@@ -87,15 +106,16 @@ class AppViewModel : ViewModel() {
 
     private val _chatMessagesByApp = MutableStateFlow<Map<String, List<ChatMessage>>>(emptyMap())
     val chatMessagesByApp: StateFlow<Map<String, List<ChatMessage>>> = _chatMessagesByApp.asStateFlow()
+    private val stampByScope = mutableMapOf<String, Stamp>()
 
     private val _voiceState = MutableStateFlow(idleVoiceState())
     val voiceState: StateFlow<VoiceState> = _voiceState.asStateFlow()
 
     /**
-     * Per-scope "thinking" flag. Driven entirely by server-side turn status
-     * (chatUpdate frames + chatWindow snapshots): a scope is thinking iff its
-     * last user row is pending/running. Multi-client: device A sending →
-     * server broadcasts chatUpdate → device B lights the indicator too.
+     * Per-scope "thinking" flag. The projection's `turn_status` decides it
+     * whenever the host has said anything, which is what lights device B for
+     * a prompt device A sent; otherwise a scope is thinking iff its last user
+     * row is pending/running.
      */
     private val _thinkingScopes = MutableStateFlow<Set<String>>(emptySet())
     val thinkingScopes: StateFlow<Set<String>> = _thinkingScopes.asStateFlow()
@@ -109,8 +129,14 @@ class AppViewModel : ViewModel() {
      * observes, displays briefly, then clears via [clearTransientNotice].
      * Null when there's nothing to show.
      */
-    private val _transientNotice = MutableStateFlow<String?>(null)
-    val transientNotice: StateFlow<String?> = _transientNotice.asStateFlow()
+    private val _transientNotice = MutableStateFlow<TransientNotice?>(null)
+    val transientNotice: StateFlow<TransientNotice?> = _transientNotice.asStateFlow()
+
+    /**
+     * Taps awaiting a [UiActionResult], keyed by `client_command_id`, so a
+     * `missing_inputs` or `busy` answer can re-send exactly the same action.
+     */
+    private val pendingTaps = LinkedHashMap<String, PendingTap>()
 
     /**
      * Disposable event: server requested the chat surface for [scope]. Emitted
@@ -137,26 +163,31 @@ class AppViewModel : ViewModel() {
 
     data class LoadOlder(
         val state: LoadOlderState = LoadOlderState.IDLE,
-        val inflightConvId: String? = null,
+        /**
+         * Stamp `generation` the in-flight `fetch_older` was issued under, or
+         * null when nothing is in flight. A reset or an app-row replacement
+         * bumps the generation, so a page that arrives afterwards is discarded.
+         */
+        val inflightGeneration: Long? = null,
         val hasMore: Boolean = true,
     )
 
     private val _loadOlder = MutableStateFlow<Map<String, LoadOlder>>(emptyMap())
     val loadOlder: StateFlow<Map<String, LoadOlder>> = _loadOlder.asStateFlow()
 
-    /** Minimum seq seen per appId; used as the `before_seq` cursor for [sendFetchOlder]. */
-    private val minSeqByApp = mutableMapOf<String, Long>()
+    /**
+     * `ChatWindowEntry.seq` of every server row an app's log holds, by row id.
+     * [ChatMessage] carries no seq, so this is what tells a paged row (older
+     * than the window) from one the window dropped, and its minimum is the
+     * `before_seq` cursor for [sendFetchOlder]. Kept to the rows the log holds
+     * by [setChatLog].
+     */
+    private val seqByApp = mutableMapOf<String, Map<String, Long>>()
 
-    /** 15s TTL timers per clientMsgId. Cancelled on server echo; on expiry the bubble
-     *  flips to status="unsent" for retry. */
+    /** 15s TTL timers per clientMsgId. Cancelled when the projected window carries
+     *  the row or the host refuses the send; on expiry the bubble flips to
+     *  status="unsent" for retry. */
     private val optimisticTtlJobs = mutableMapOf<String, Job>()
-
-    /** `chatUpdate` frames for row ids not yet in the log. Drained when the row
-     *  arrives; TTL-evicted after [PENDING_UPDATE_TTL_MS]. */
-    private val pendingUpdates = mutableMapOf<String, PendingUpdate>()
-    private val pendingEvictionJobs = mutableMapOf<String, Job>()
-
-    data class PendingUpdate(val msg: ChatUpdateMsg, val deadlineMs: Long)
 
     // -- Voice capture & playback ---------------------------------------------
 
@@ -165,9 +196,10 @@ class AppViewModel : ViewModel() {
     private var currentVoiceScope: String? = null
 
     /**
-     * Active conversationId per scope (from the last [ChatWindowMsg]). Kept
-     * so later chat reconciliations know which conversation the scope is on
-     * without hunting through messages.
+     * Each scope's current conversation, from its latest chat snapshot
+     * (`ChatSnapshot.conversation_id`; empty until the scope's first turn).
+     * An offline-queued send claims it as `originConversationId`, so the host
+     * refuses the replay if the conversation moved on in the meantime.
      */
     private val _conversationIdByScope = MutableStateFlow<Map<String, String>>(emptyMap())
     val conversationIdByScope: StateFlow<Map<String, String>> = _conversationIdByScope.asStateFlow()
@@ -184,25 +216,45 @@ class AppViewModel : ViewModel() {
     /**
      * Trigger a "load older messages" page fetch for [scope]. No-op while
      * a request is already in-flight ([LoadOlderState.LOADING]) or the server
-     * confirmed there are no more older entries ([LoadOlderState.EXHAUSTED]).
+     * confirmed there are no more older entries ([LoadOlderState.EXHAUSTED]),
+     * and while not connected — a request that cannot leave the device would
+     * leave the scope LOADING with no answer to end it.
      *
-     * Uses [minSeqByApp] as the `before_seq` cursor; 0 when no seq has been
-     * observed yet (server treats 0 as "from newest" — same as chatWindow).
+     * Uses the oldest seq the log holds ([seqByApp]) as the `before_seq`
+     * cursor; 0 when it holds none (the host treats 0 as "the newest page").
      */
     fun loadOlderChat(scope: String) {
         val current = _loadOlder.value[scope] ?: LoadOlder()
         if (current.state != LoadOlderState.IDLE) return
+        if (_connectionState.value != Transport.ConnectionState.CONNECTED) return
 
         val appId = scopeToAppId(scope)
-        val beforeSeq = minSeqByApp[appId] ?: 0L
-        val currentConvId = _conversationIdByScope.value[scope] ?: ""
+        val beforeSeq = seqByApp[appId]?.values?.minOrNull() ?: 0L
         _loadOlder.value = _loadOlder.value + (
             scope to current.copy(
                 state = LoadOlderState.LOADING,
-                inflightConvId = currentConvId,
+                inflightGeneration = stampByScope[scope]?.generation ?: 0L,
             )
             )
         transport?.sendFetchOlder(scope, beforeSeq, 50)
+    }
+
+    /**
+     * Give up on every in-flight "load older" request, back to IDLE, for when
+     * its answer can no longer come: the socket it was asked on is gone, or an
+     * error came back in its place (`fetch_older` carries no id to correlate
+     * one by). A page that lands after all is discarded by [handleChatHistory].
+     */
+    private fun abandonLoadOlder() {
+        _loadOlder.update { byScope ->
+            byScope.mapValues { (_, lo) ->
+                if (lo.state == LoadOlderState.LOADING) {
+                    lo.copy(state = LoadOlderState.IDLE, inflightGeneration = null)
+                } else {
+                    lo
+                }
+            }
+        }
     }
 
     /**
@@ -234,6 +286,7 @@ class AppViewModel : ViewModel() {
         transport?.disconnect()
         transport = null
         _connectionState.value = Transport.ConnectionState.DISCONNECTED
+        abandonLoadOlder()
         // Clear so the first post-reconnect switchApp (or the hello-ok
         // handler itself) re-announces scope to the server.
         lastSubscribedScope = null
@@ -312,44 +365,97 @@ class AppViewModel : ViewModel() {
     }
 
     /**
-     * Dispatch a UI action by invoking the named tool through the server.
+     * Dispatch a UI action through the server.
+     *
+     * [componentId] — not the tool name — is what goes out as `action_id`: the
+     * server's face registry indexes components, and the same tool wired to two
+     * controls is two taps that only the component id tells apart.
+     *
      * Resolves `{path: "..."}` placeholders inside `args` against face data
      * + itemScope + per-face `/$form/...` before sending.
      */
-    fun sendAction(action: Action?, itemScope: Map<String, Any?>? = null) {
+    fun sendAction(componentId: String, action: Action?, itemScope: Map<String, Any?>? = null) {
         if (action == null || action.tool.isEmpty()) return
         val appList = _apps.value
         val app = appList.getOrNull(_activeAppIndex.value) ?: return
         val face = app.faces.getOrNull(app.activeFaceIndex) ?: return
-        val resolved = resolveActionArgs(action.args, face.data, face.form, itemScope)
-        val clientRequestId = UUID.randomUUID().toString()
-
-        // Online: send through the socket. Offline: persist; same client_request_id
-        // lets the server's invoke_dedup table dedupe on replay.
-        if (_connectionState.value == Transport.ConnectionState.CONNECTED) {
-            transport?.sendInvokeTool(
-                toolName = action.tool,
-                args = resolved,
-                sourceFaceId = face.faceId,
-                clientRequestId = clientRequestId,
-            )
-        } else {
-            val q = offlineQueue
-            if (q != null) {
-                viewModelScope.launch {
-                    runCatching {
-                        q.enqueueInvokeTool(
-                            scope = appIdToScope(app.appId),
-                            toolName = action.tool,
-                            args = resolved,
-                            sourceFaceId = face.faceId,
-                            clientRequestId = clientRequestId,
-                            originConversationId = _conversationIdByScope.value[appIdToScope(app.appId)]?.takeIf { it.isNotEmpty() },
-                        )
-                    }
-                }
-            }
+        // Offline, the tap is dropped and the user told, as on the PWA. It is
+        // not queued: it names the screen and the build it was made on, and a
+        // replay after the outage would run against whatever is there by then.
+        if (_connectionState.value != Transport.ConnectionState.CONNECTED) {
+            _transientNotice.value = TransientNotice(OFFLINE_TAP_NOTICE)
+            return
         }
+        val resolved = resolveActionArgs(action.args, face.data, face.form, itemScope)
+        val clientCommandId = UUID.randomUUID().toString()
+        rememberTap(
+            clientCommandId,
+            PendingTap(
+                actionId = componentId,
+                inputs = resolved,
+                faceId = face.faceId,
+                appId = app.appId,
+                appBuild = face.appBuild,
+                askAgentText = action.ask_agent,
+            ),
+        )
+        transport?.sendInvokeAction(
+            actionId = componentId,
+            args = resolved,
+            sourceFaceId = face.faceId,
+            clientCommandId = clientCommandId,
+            appId = app.appId,
+            appBuild = face.appBuild,
+            // `ask` stays unset: the control's own `ask_agent` is what the
+            // server consults when validation fails, and a tap carrying
+            // every required input should just run. The client asserts
+            // `ask` only when the user picks the escalation on a
+            // `missing_inputs` notice.
+        )
+    }
+
+    /**
+     * Remember a tap until its [UiActionResult] lands. Bounded: a server that
+     * never answers must not grow this forever.
+     */
+    private fun rememberTap(clientCommandId: String, tap: PendingTap) {
+        pendingTaps[clientCommandId] = tap
+        while (pendingTaps.size > PENDING_TAP_LIMIT) {
+            pendingTaps.remove(pendingTaps.keys.first())
+        }
+    }
+
+    /**
+     * Whether a remembered tap may still be re-sent.
+     *
+     * `InvokeActionMsg` names only the face; the host resolves the rest against
+     * what this device says it is viewing. A "Retry" or an escalation the user
+     * picks AFTER swiping to another app would run the remembered action
+     * against the app now on screen, so the tap's own app must still be active.
+     */
+    internal fun canResendTap(tap: PendingTap): Boolean {
+        val activeAppId = _apps.value.getOrNull(_activeAppIndex.value)?.appId ?: "home"
+        return tap.appId == activeAppId
+    }
+
+    /** Re-send a remembered tap under a fresh command id. */
+    private fun resendTap(tap: PendingTap, ask: Boolean) {
+        if (!canResendTap(tap)) {
+            _transientNotice.value = TransientNotice("Open ${tap.appId} again to retry.")
+            return
+        }
+        val t = transport ?: return
+        val clientCommandId = UUID.randomUUID().toString()
+        rememberTap(clientCommandId, tap)
+        t.sendInvokeAction(
+            actionId = tap.actionId,
+            args = tap.inputs,
+            sourceFaceId = tap.faceId,
+            clientCommandId = clientCommandId,
+            appId = tap.appId,
+            appBuild = tap.appBuild,
+            ask = if (ask) true else null,
+        )
     }
 
     // `internal` so FormSemanticsConformanceTest can drive it directly without reflection.
@@ -432,6 +538,11 @@ class AppViewModel : ViewModel() {
      * [clientMsgId] for server-echo reconciliation. When the transport
      * isn't CONNECTED, the message is persisted to the [OfflineQueue]; it
      * will be drained on the next successful hello via [flushOfflineQueue].
+     *
+     * A text send never touches [voiceState]: that is the voice relay's state
+     * (only it emits `voice_state`), so nothing would ever lower a THINKING a
+     * text send raised, and [startVoiceCapture] refuses unless IDLE. The turn
+     * shows through [thinkingScopes], which the projection's `turn_status` ends.
      */
     fun sendChatInput(scope: String, text: String) {
         // /reset intercept — trimmed + lowercased match.
@@ -439,7 +550,7 @@ class AppViewModel : ViewModel() {
             if (_connectionState.value == Transport.ConnectionState.CONNECTED) {
                 transport?.sendResetConversation(scope)
             } else {
-                _transientNotice.value = "Can't reset while offline"
+                _transientNotice.value = TransientNotice("Can't reset while offline")
             }
             return
         }
@@ -448,7 +559,7 @@ class AppViewModel : ViewModel() {
         val clientMsgId = UUID.randomUUID().toString()
         val connected = _connectionState.value == Transport.ConnectionState.CONNECTED
         val userMsg = ChatMessage(
-            id = "local-${System.currentTimeMillis()}",
+            id = "$LOCAL_ID_PREFIX$clientMsgId",
             scope = scope,
             conversation_id = _conversationIdByScope.value[scope] ?: "",
             role = ChatRole.CHAT_ROLE_USER,
@@ -464,15 +575,12 @@ class AppViewModel : ViewModel() {
         refreshThinkingForScope(scope)
 
         if (connected) {
-            // Show thinking state while we wait on the server.
-            _voiceState.value = thinkingVoiceState()
             transport?.sendChatInput(scope, text, clientMsgId)
             scheduleOptimisticTtl(appId, scope, clientMsgId)
         } else {
-            // Persist for replay. Don't hang on "thinking" — the server can't
-            // respond until we reconnect. Snapshot the conversationId so the
-            // server can reject stale drains with `stale_conversation` rather
-            // than appending to a new conversation.
+            // Persist for replay. Snapshot the conversationId so the server
+            // can reject stale drains with `stale_conversation` rather than
+            // appending to a new conversation.
             val q = offlineQueue
             if (q != null) {
                 val originConv = _conversationIdByScope.value[scope]?.takeIf { it.isNotEmpty() }
@@ -485,7 +593,6 @@ class AppViewModel : ViewModel() {
                     )
                 }
             }
-            _voiceState.value = idleVoiceState()
         }
     }
 
@@ -641,6 +748,7 @@ class AppViewModel : ViewModel() {
         t.onConnectionState = { state ->
             _connectionState.value = state
             if (state == Transport.ConnectionState.CONNECTED) _pairingCode.value = null
+            if (state != Transport.ConnectionState.CONNECTED) abandonLoadOlder()
             // Reset thinking state if connection drops while waiting for response
             if (state == Transport.ConnectionState.DISCONNECTED &&
                 _voiceState.value.state == VoiceStateValue.VOICE_STATE_VALUE_THINKING
@@ -667,17 +775,16 @@ class AppViewModel : ViewModel() {
 
         t.onError = { err -> handleTransportError(err) }
         t.onUiActionEscalated = { msg -> handleUiActionEscalated(msg) }
+        t.onUiActionResult = { msg -> handleUiActionResult(msg) }
+        t.onChatHistory = { msg -> handleChatHistory(msg) }
 
         t.onAppList = { msg -> handleAppList(msg) }
         t.onFaceList = { msg -> handleFaceList(msg) }
         t.onFaceUpdate = { msg -> handleFaceUpdate(msg) }
         t.onNavigate = { msg -> handleNavigate(msg) }
 
-        t.onChatMessage = { msg -> handleIncomingChatMessage(msg) }
-
-        t.onChatWindow = { msg -> handleChatWindow(msg) }
-        t.onChatHistory = { msg -> handleChatHistory(msg) }
-        t.onChatUpdate = { msg -> handleChatUpdate(msg) }
+        t.onProjectionSnapshot = { msg -> handleProjectionSnapshot(msg) }
+        t.onProjectionDelta = { msg -> handleProjectionDelta(msg) }
         t.onResetNotice = { msg -> handleResetNotice(msg) }
 
         t.onVoiceState = { state ->
@@ -746,6 +853,12 @@ class AppViewModel : ViewModel() {
             @Suppress("UNCHECKED_CAST")
             val newData = (msg.data_ ?: emptyMap<String, Any?>()) as Map<String, Any?>
 
+            // The app row's build, as this client last saw it. Echoed back on
+            // every tap (`app_build`) so the server can refuse a tap aimed at a
+            // row it has already replaced. A frame with no stamp makes no claim,
+            // so keep whatever the face already had rather than asserting 0.
+            val newAppBuild = msg.stamp?.generation
+
             updateApp(msg.app_id) { app ->
                 val faceIndex = app.faces.indexOfFirst { it.faceId == msg.face_id }
                 if (faceIndex == -1) {
@@ -754,6 +867,7 @@ class AppViewModel : ViewModel() {
                             faceId = msg.face_id,
                             components = newComponents,
                             data = newData,
+                            appBuild = newAppBuild,
                         ),
                     )
                 } else {
@@ -761,6 +875,7 @@ class AppViewModel : ViewModel() {
                     updatedFaces[faceIndex] = app.faces[faceIndex].copy(
                         components = newComponents,
                         data = newData,
+                        appBuild = newAppBuild ?: app.faces[faceIndex].appBuild,
                     )
                     app.copy(faces = updatedFaces)
                 }
@@ -770,26 +885,80 @@ class AppViewModel : ViewModel() {
         }
     }
 
+    private fun handleProjectionSnapshot(msg: ProjectionSnapshot) {
+        val resource = msg.resource ?: return
+        if (resource.kind != ProjectionResourceKind.PROJECTION_RESOURCE_KIND_CHAT) return
+        val stamp = msg.stamp ?: return
+        val chat = msg.chat ?: return
+        // Only a snapshot names the conversation: it changes only when the
+        // scope rebinds, and a rebind always publishes a snapshot. Anything
+        // queued under an older one stays queued: the host refuses its replay
+        // as STALE_CONVERSATION and [failSend] leaves it "unsent — retry".
+        _conversationIdByScope.value = _conversationIdByScope.value + (resource.scope to chat.conversation_id)
+        applyChatProjection(
+            scope = resource.scope,
+            stamp = stamp,
+            entries = chat.entries,
+            snapshotHasMore = chat.has_more,
+            turnStatus = chat.turn_status,
+        )
+    }
+
+    private fun handleProjectionDelta(msg: ProjectionDelta) {
+        val resource = msg.resource ?: return
+        if (resource.kind != ProjectionResourceKind.PROJECTION_RESOURCE_KIND_CHAT) return
+        val stamp = msg.stamp ?: return
+        val chat = msg.chat ?: return
+        val local = stampByScope[resource.scope]
+        if (
+            local == null ||
+            local.epoch != stamp.epoch ||
+            local.generation != stamp.generation ||
+            stamp.revision != local.revision + 1
+        ) {
+            transport?.sendProjectionSnapshotRequest(resource.scope)
+            return
+        }
+        applyChatProjection(
+            scope = resource.scope,
+            stamp = stamp,
+            entries = chat.entries,
+            snapshotHasMore = null,
+            turnStatus = chat.turn_status,
+        )
+    }
+
     /**
-     * Replace the chat log for a scope with the server's authoritative
-     * window. REPLACE semantics except: optimistic entries (rows carrying a
-     * non-null [ChatMessage.client_msg_id] whose value is NOT present as an
-     * `id` in the incoming entries) are preserved so the user's
-     * just-typed message doesn't disappear between send + server echo.
+     * Apply one projected chat window. Since T5.5 the payload is a typed
+     * `ChatSnapshot` / `ChatDelta` rather than JSON bytes.
      *
-     * Also records the conversationId for the scope so the next outbound
-     * chatInput can stamp it on the optimistic bubble.
+     * @param snapshotHasMore `ChatSnapshot.has_more`; null for a delta, which
+     *   carries no paging hint. On a snapshot for a NEW `(epoch, generation)`
+     *   this seeds the load-older state machine — without that seed `hasMore`
+     *   stayed at its optimistic default and EXHAUSTED was unreachable, so no
+     *   client ever showed "beginning of conversation".
+     * @param turnStatus server turn state for the scope. Server state, not an
+     *   echo of this device's own request, so a second device that never sent
+     *   the prompt still renders "thinking".
      */
-    private fun handleChatWindow(msg: ChatWindowMsg) {
-        val appId = scopeToAppId(msg.scope)
-        val incomingIds = msg.entries.asSequence().map { it.id }.toHashSet()
-        val incomingClientMsgIds = msg.entries.asSequence()
-            .mapNotNull { it.client_msg_id }.toHashSet()
-        val rebuilt = msg.entries.map { e ->
+    private fun applyChatProjection(
+        scope: String,
+        stamp: Stamp,
+        entries: List<ChatWindowEntry>,
+        snapshotHasMore: Boolean?,
+        turnStatus: TurnStatus,
+    ) {
+        val previous = stampByScope[scope]
+        val rebound = previous == null ||
+            previous.epoch != stamp.epoch ||
+            previous.generation != stamp.generation
+        stampByScope[scope] = stamp
+        val appId = scopeToAppId(scope)
+        val oldList = _chatMessagesByApp.value[appId].orEmpty()
+        val serverEntries = entries.map { e ->
             ChatMessage(
                 id = e.id,
-                scope = msg.scope,
-                conversation_id = msg.conversation_id,
+                scope = scope,
                 role = e.role,
                 text = e.text,
                 timestamp = e.created_at,
@@ -799,71 +968,87 @@ class AppViewModel : ViewModel() {
                 origin_device_id = e.origin_device_id,
             )
         }
-        val previous = _chatMessagesByApp.value[appId].orEmpty()
-        // Match optimistic preservation by EITHER id or clientMsgId so a
-        // reconnect rehydrate doesn't render the same message twice.
-        val preserved = previous.filter { prev ->
-            val cmi = prev.client_msg_id
-            cmi != null &&
-                prev.conversation_id == msg.conversation_id &&
-                prev.id !in incomingIds &&
-                cmi !in incomingClientMsgIds
+        // The window is authoritative for every row it covers. Two kinds of
+        // held row survive it, the PWA's `mergeWindow` rule:
+        //  - a row older than the window's first seq: a "load older" page, or
+        //    one that scrolled out of an earlier window. The window is only the
+        //    visible tail; replacing wholesale would undo the user's scroll-back.
+        //    A rebind drops them: they belong to another log.
+        //  - this device's own optimistic bubble, until the window carries its
+        //    send. A server row carries a `client_msg_id` too, so that alone
+        //    would keep every user row across a reset.
+        val oldest = entries.minOfOrNull { it.seq }
+        val heldSeqs = if (rebound) emptyMap() else seqByApp[appId].orEmpty()
+        val paged = if (oldest == null) {
+            emptyList()
+        } else {
+            oldList.filter { m -> heldSeqs[m.id]?.let { it < oldest } == true }
         }
-        val merged = (rebuilt + preserved).takeLast(CHAT_LOG_CAP)
-        _chatMessagesByApp.value = _chatMessagesByApp.value + (appId to merged)
-        _conversationIdByScope.value =
-            _conversationIdByScope.value + (msg.scope to msg.conversation_id)
-
-        // Track the minimum seq observed so loadOlderChat has an accurate cursor.
-        if (msg.entries.isNotEmpty()) {
-            val minSeq = msg.entries.minOf { it.seq }
-            val current = minSeqByApp[appId]
-            if (current == null || minSeq < current) minSeqByApp[appId] = minSeq
+        val serverClientMsgIds = serverEntries.mapNotNullTo(HashSet<String>()) { it.client_msg_id }
+        val preservedOptimistic = oldList.filter {
+            it.id.startsWith(LOCAL_ID_PREFIX) && it.client_msg_id !in serverClientMsgIds
         }
-        // A chatWindow always signals a fresh conversation — reset load-older state.
-        _loadOlder.value = _loadOlder.value - msg.scope
+        setChatLog(
+            appId,
+            paged + serverEntries + preservedOptimistic,
+            heldSeqs + entries.associate { it.id to it.seq },
+        )
+        // A row in the window is committed server-side: its send is settled.
+        for (id in serverClientMsgIds) cancelOptimisticTtl(id)
 
-        // Authoritative chat window = canonical signal for "this is the
-        // current conv id for this scope". Any queued offline item whose
-        // originConversationId disagrees is from a prior era (server-side
-        // /reset, DB wipe, etc.) and must not be replayed into the new
-        // conversation as a non-sequitur.
-        pruneOfflineQueueForScope(msg.scope, msg.conversation_id)
+        // A rebind re-seeds the paging state from the window itself.
+        if (rebound) {
+            _loadOlder.value = _loadOlder.value + (
+                scope to LoadOlder(
+                    state = if (snapshotHasMore == false) {
+                        LoadOlderState.EXHAUSTED
+                    } else {
+                        LoadOlderState.IDLE
+                    },
+                    inflightGeneration = null,
+                    hasMore = snapshotHasMore ?: true,
+                )
+                )
+        }
 
-        refreshThinkingForScope(msg.scope)
-        // Fresh rows may have just materialised — try to apply any queued
-        // chatUpdate whose id we didn't recognise before.
-        drainPendingUpdates()
+        refreshThinkingForScope(scope, turnStatus)
     }
 
     /**
      * Handle a paged history response for a [loadOlderChat] request.
      *
      * Prepends [ChatHistoryMsg.entries] to the in-memory log for the scope,
-     * skipping any entry whose id is already present (in-memory copy may have a
-     * more recent status from a [ChatUpdateMsg]). Updates the [LoadOlderState]
-     * state machine for the scope and the [minSeqByApp] cursor.
+     * skipping any entry whose id is already present (the projected window is
+     * newer than any page of history). Updates the [LoadOlderState]
+     * state machine for the scope; the cursor follows from [seqByApp].
      *
-     * Discards stale responses: if [ChatHistoryMsg.conversation_id] differs from
-     * the current conversation for the scope (i.e., a reset happened mid-flight),
-     * the response is ignored and [LoadOlderState] is reset to [LoadOlderState.IDLE].
+     * Discards a page that belongs to a log this client no longer holds: either
+     * nothing is in flight for the scope, or the scope was rebound (reset, new
+     * app generation) after the request went out. The stamp `generation` is the
+     * one signal for that.
      */
     private fun handleChatHistory(msg: ChatHistoryMsg) {
         val appId = scopeToAppId(msg.scope)
-        val currentConvId = _conversationIdByScope.value[msg.scope] ?: ""
+        val lo = _loadOlder.value[msg.scope]
+        val generation = stampByScope[msg.scope]?.generation ?: 0L
 
-        // Discard post-reset stale response.
-        if (msg.conversation_id != currentConvId) {
-            _loadOlder.value = _loadOlder.value + (msg.scope to LoadOlder())
+        if (lo == null ||
+            lo.state != LoadOlderState.LOADING ||
+            lo.inflightGeneration != generation
+        ) {
             return
         }
 
-        // Prepend entries, deduping by id. Existing entries take precedence
-        // (they may have a more-recent status from a ChatUpdateMsg).
+        // Prepend entries, deduping by id. Existing entries take precedence:
+        // the projected window is newer than any page of history.
         val existing = _chatMessagesByApp.value[appId].orEmpty()
         val existingIds = existing.mapTo(HashSet(existing.size)) { it.id }
-        val newEntries = msg.entries
-            .filter { it.id !in existingIds }
+        // A page that does not fit under [CHAT_LOG_CAP] keeps its newest rows,
+        // the ones adjacent to what the log holds so there is no gap, and ends
+        // paging: the device holds all the scrollback it will.
+        val fresh = msg.entries.filter { it.id !in existingIds }
+        val kept = fresh.takeLast((CHAT_LOG_CAP - existing.size).coerceAtLeast(0))
+        val newEntries = kept
             .map { e ->
                 ChatMessage(
                     id = e.id,
@@ -879,113 +1064,18 @@ class AppViewModel : ViewModel() {
                 )
             }
         if (newEntries.isNotEmpty()) {
-            val merged = (newEntries + existing).takeLast(CHAT_LOG_CAP)
-            _chatMessagesByApp.value = _chatMessagesByApp.value + (appId to merged)
-
-            // Update the oldest-seq cursor.
-            val minSeq = msg.entries.minOf { it.seq }
-            val current = minSeqByApp[appId]
-            if (current == null || minSeq < current) minSeqByApp[appId] = minSeq
+            setChatLog(appId, newEntries + existing, seqByApp[appId].orEmpty() + kept.associate { it.id to it.seq })
         }
 
         // Advance state machine.
-        val newState = if (msg.has_more) LoadOlderState.IDLE else LoadOlderState.EXHAUSTED
+        val hasMore = msg.has_more && kept.size == fresh.size
         _loadOlder.value = _loadOlder.value + (
             msg.scope to LoadOlder(
-                state = newState,
-                inflightConvId = null,
-                hasMore = msg.has_more,
+                state = if (hasMore) LoadOlderState.IDLE else LoadOlderState.EXHAUSTED,
+                inflightGeneration = null,
+                hasMore = hasMore,
             )
             )
-    }
-
-    private fun pruneOfflineQueueForScope(scope: String, conversationId: String) {
-        val q = offlineQueue ?: return
-        if (conversationId.isEmpty()) return
-        viewModelScope.launch {
-            try {
-                val dropped = q.pruneStale(scope, conversationId)
-                if (dropped > 0) {
-                    safeLog("AppViewModel", "Pruned $dropped stale offline-queue item(s) for $scope (new conv $conversationId)")
-                }
-            } catch (e: Throwable) {
-                safeLog("AppViewModel", "Offline-queue prune failed for $scope", e)
-            }
-        }
-    }
-
-    /**
-     * Handle a server → client chat frame: reconcile optimistic bubbles by
-     * clientMsgId (replace in place) or append, cancel the unsent-TTL, and
-     * re-derive thinking.
-     */
-    private fun handleIncomingChatMessage(msg: ChatMessage) {
-        val appId = scopeToAppId(msg.scope)
-        if (msg.conversation_id.isNotEmpty()) {
-            _conversationIdByScope.value =
-                _conversationIdByScope.value + (msg.scope to msg.conversation_id)
-        }
-        val existing = _chatMessagesByApp.value[appId].orEmpty()
-        val echoedCmi = msg.client_msg_id
-        val matchIdx = if (echoedCmi != null) {
-            existing.indexOfFirst { it.client_msg_id == echoedCmi }
-        } else {
-            -1
-        }
-        if (matchIdx != -1) {
-            val merged = existing.toMutableList().apply { set(matchIdx, msg) }
-            _chatMessagesByApp.value = _chatMessagesByApp.value + (appId to merged)
-        } else {
-            appendChatMessage(appId, msg)
-        }
-        cancelOptimisticTtl(echoedCmi)
-        refreshThinkingForScope(msg.scope)
-        if (msg.role == ChatRole.CHAT_ROLE_ASSISTANT &&
-            _voiceState.value.state == VoiceStateValue.VOICE_STATE_VALUE_THINKING
-        ) {
-            _voiceState.value = idleVoiceState()
-        }
-        // A row just materialised — try to apply any chatUpdate we queued
-        // for a then-unknown id.
-        drainPendingUpdates()
-    }
-
-    /**
-     * Apply an incremental turn status update. If the target row isn't in
-     * the log yet (race: chatUpdate landed before the matching `chat` /
-     * `chatWindow` frame) the update is enqueued for up to
-     * [PENDING_UPDATE_TTL_MS] and re-tried on the next log mutation.
-     */
-    private fun handleChatUpdate(msg: ChatUpdateMsg) {
-        val appId = scopeToAppId(msg.scope)
-        val existing = _chatMessagesByApp.value[appId]
-        val idx = existing?.indexOfFirst { it.id == msg.id } ?: -1
-        if (existing == null || idx < 0) {
-            enqueuePendingUpdate(msg)
-            return
-        }
-        applyChatUpdate(msg, existing, idx)
-    }
-
-    /**
-     * Apply the patch from a [ChatUpdateMsg] to a known-present row.
-     */
-    private fun applyChatUpdate(msg: ChatUpdateMsg, log: List<ChatMessage>, idx: Int) {
-        val appId = scopeToAppId(msg.scope)
-        val patched = log[idx].copy(
-            status = msg.status,
-            failure_reason = msg.failure_reason,
-            // Prefer the existing value (stable across updates), fall back to
-            // the frame's value if the local row somehow lacks it.
-            origin_device_id = log[idx].origin_device_id ?: msg.origin_device_id,
-        )
-        val rebuilt = log.toMutableList().also { it[idx] = patched }
-        _chatMessagesByApp.value = _chatMessagesByApp.value + (appId to rebuilt)
-
-        // Anything past 'pending' means the server is driving the turn —
-        // the local TTL is no longer meaningful.
-        if (msg.status != TurnStatus.TURN_STATUS_PENDING) cancelOptimisticTtl(patched.client_msg_id)
-        refreshThinkingForScope(msg.scope)
     }
 
     /**
@@ -994,18 +1084,16 @@ class AppViewModel : ViewModel() {
      * reset came from this session) are suppressed so only *other* devices
      * see the UI indication.
      *
-     * The authoritative empty [ChatWindowMsg] follows this frame and
-     * clears the log; this handler only drives the banner overlay.
+     * This handler only drives the banner overlay. The reset bumps the
+     * scope's stamp generation, so the fresh chat snapshot — which may land
+     * before or after this frame — is a rebind in [applyChatProjection],
+     * which drops the paged rows and re-seeds the paging state and cursor.
      */
     internal fun handleResetNotice(msg: ResetNoticeMsg) {
         val mySessionId = transport?.sessionId
         if (mySessionId != null && msg.requester_session_id == mySessionId) {
             return
         }
-        // Reset load-older state for the scope: the conversation is fresh after
-        // a reset, so any in-flight or exhausted pagination state is stale.
-        _loadOlder.value = _loadOlder.value + (msg.scope to LoadOlder())
-        minSeqByApp.remove(scopeToAppId(msg.scope))
 
         val flash = ResetNoticeFlash(
             conversationId = msg.conversation_id,
@@ -1021,61 +1109,27 @@ class AppViewModel : ViewModel() {
     }
 
     /**
-     * Stash an orphan [ChatUpdateMsg] (id isn't in the local log yet) with a
-     * TTL. A fresh enqueue for the same id replaces the prior entry and
-     * cancels its eviction timer.
-     */
-    private fun enqueuePendingUpdate(msg: ChatUpdateMsg) {
-        pendingEvictionJobs.remove(msg.id)?.cancel()
-        pendingUpdates[msg.id] = PendingUpdate(
-            msg = msg,
-            deadlineMs = System.currentTimeMillis() + PENDING_UPDATE_TTL_MS,
-        )
-        // The scheduled delay is what guarantees eviction in both wall-clock
-        // and virtual-time tests. Drains triggered by log mutations also
-        // sweep deadline-expired entries, but this ensures bounded lifetime
-        // even if no mutation ever arrives.
-        pendingEvictionJobs[msg.id] = viewModelScope.launch {
-            delay(PENDING_UPDATE_TTL_MS)
-            pendingUpdates.remove(msg.id)
-            pendingEvictionJobs.remove(msg.id)
-        }
-    }
-
-    /**
-     * Try to apply any queued chatUpdate whose row now exists, and TTL-sweep
-     * any whose deadline has passed. Called at the end of every log
-     * mutation (incoming `chat`, `chatWindow`).
-     */
-    private fun drainPendingUpdates() {
-        if (pendingUpdates.isEmpty()) return
-        val now = System.currentTimeMillis()
-        val iter = pendingUpdates.entries.iterator()
-        while (iter.hasNext()) {
-            val (id, pu) = iter.next()
-            if (pu.deadlineMs <= now) {
-                pendingEvictionJobs.remove(id)?.cancel()
-                iter.remove()
-                continue
-            }
-            val appId = scopeToAppId(pu.msg.scope)
-            val log = _chatMessagesByApp.value[appId] ?: continue
-            val rowIdx = log.indexOfFirst { it.id == pu.msg.id }
-            if (rowIdx >= 0) {
-                applyChatUpdate(pu.msg, log, rowIdx)
-                pendingEvictionJobs.remove(id)?.cancel()
-                iter.remove()
-            }
-        }
-    }
-
-    /**
      * Single source of truth for the per-scope "thinking" flag. A scope is
      * thinking iff its last user row has status pending/running AND no
      * assistant row follows it. Called after any log mutation so the flag
      * stays derived.
      */
-    private fun refreshThinkingForScope(scope: String) {
+    private fun refreshThinkingForScope(
+        scope: String,
+        serverTurnStatus: TurnStatus? = null,
+    ) {
+        // The projection's `turn_status` is authoritative when the host said
+        // anything about the scope: it is the agent's state, not an echo of a
+        // request THIS device sent, which is what makes a second device render
+        // "thinking" for a prompt someone else typed. UNSPECIFIED means the
+        // host had no opinion, so fall through to the chat-log derivation.
+        if (serverTurnStatus != null && serverTurnStatus != TurnStatus.TURN_STATUS_UNSPECIFIED) {
+            val thinking = serverTurnStatus == TurnStatus.TURN_STATUS_PENDING ||
+                serverTurnStatus == TurnStatus.TURN_STATUS_RUNNING
+            _thinkingScopes.update { if (thinking) it + scope else it - scope }
+            thinkingScopeTimers.remove(scope)?.cancel()
+            return
+        }
         val appId = scopeToAppId(scope)
         val log = _chatMessagesByApp.value[appId].orEmpty()
         val lastUserIdx = log.indexOfLast { it.role == ChatRole.CHAT_ROLE_USER }
@@ -1099,19 +1153,88 @@ class AppViewModel : ViewModel() {
         val activeApp = appList.getOrNull(_activeAppIndex.value) ?: return
         val activeScope = if (activeApp.appId == "home") "home" else "app:${activeApp.appId}"
         if (msg.scope != activeScope) return
+        focusChatForEscalation(msg.scope)
+    }
+
+    /**
+     * Open the chat for [scope] and light the thinking indicator for the
+     * escalation lag. Two frames say a tap escalated — `UiActionEscalated`
+     * (carries the scope) and `UiActionResult.status = ESCALATED` (carries only
+     * the command id) — so both route here and this is idempotent.
+     */
+    private fun focusChatForEscalation(scope: String) {
         viewModelScope.launch {
-            _openChatForScope.emit(msg.scope)
+            _openChatForScope.emit(scope)
         }
         // Light up the existing thinking indicator for the escalation lag.
         // The chat-log derivation removes the scope when the assistant
         // question lands; we add a 30s safety fallback for the case where
         // no chat frame ever arrives (server failure mid-flight).
-        _thinkingScopes.update { it + msg.scope }
-        thinkingScopeTimers[msg.scope]?.cancel()
-        thinkingScopeTimers[msg.scope] = viewModelScope.launch {
+        _thinkingScopes.update { it + scope }
+        thinkingScopeTimers[scope]?.cancel()
+        thinkingScopeTimers[scope] = viewModelScope.launch {
             delay(30_000)
-            _thinkingScopes.update { it - msg.scope }
-            thinkingScopeTimers.remove(msg.scope)
+            _thinkingScopes.update { it - scope }
+            thinkingScopeTimers.remove(scope)
+        }
+    }
+
+    /**
+     * Outcome of one tap.
+     *
+     * Every non-OK status was discarded before: a tap that needed inputs, hit a
+     * busy agent or failed outright looked identical to one that worked, since
+     * the only feedback on this client is the face refresh that follows an OK.
+     * The watch has no missing-inputs modal (no `$form` capture), so
+     * MISSING_INPUTS names what is missing and points at chat instead.
+     */
+    internal fun handleUiActionResult(msg: UiActionResult) {
+        val pending = pendingTaps.remove(msg.client_command_id)
+        when (msg.status) {
+            UiActionStatus.UI_ACTION_STATUS_OK,
+            UiActionStatus.UI_ACTION_STATUS_UNSPECIFIED,
+            -> Unit
+
+            UiActionStatus.UI_ACTION_STATUS_MISSING_INPUTS -> {
+                val names = msg.fields.filter { it.isNotBlank() }
+                safeLog("AppViewModel", "ui_action ${msg.client_command_id}: missing $names")
+                // Nothing ran and no token was spent. The author's own
+                // `ask_agent` wording says what the control wants; the field
+                // list is the fallback when they wrote none.
+                val text = pending?.askAgentText
+                    ?: if (names.isEmpty()) {
+                        "Needs more detail."
+                    } else {
+                        "Needs ${names.joinToString(", ")}."
+                    }
+                _transientNotice.value = if (pending == null) {
+                    TransientNotice("$text Ask in chat.")
+                } else {
+                    TransientNotice(text, ASK_AGENT_LABEL) { resendTap(pending, ask = true) }
+                }
+            }
+
+            UiActionStatus.UI_ACTION_STATUS_BUSY -> {
+                val text = "Agent is busy — try again shortly."
+                _transientNotice.value = if (pending == null) {
+                    TransientNotice(text)
+                } else {
+                    TransientNotice(text, RETRY_LABEL) { resendTap(pending, ask = false) }
+                }
+            }
+
+            UiActionStatus.UI_ACTION_STATUS_ERROR -> {
+                val detail = msg.error?.takeIf { it.isNotBlank() }
+                safeLog("AppViewModel", "ui_action ${msg.client_command_id} failed: $detail")
+                _transientNotice.value = TransientNotice(detail ?: "That action failed.")
+            }
+
+            UiActionStatus.UI_ACTION_STATUS_ESCALATED -> {
+                val activeApp = _apps.value.getOrNull(_activeAppIndex.value) ?: return
+                focusChatForEscalation(
+                    if (activeApp.appId == "home") "home" else "app:${activeApp.appId}",
+                )
+            }
         }
     }
 
@@ -1138,16 +1261,42 @@ class AppViewModel : ViewModel() {
      * no longer matches the server's active conversation (another device advanced or
      * reset during the outage). Surfaced as a transient notice; the queue item is
      * already consumed — the server's rejection is retroactive.
+     *
+     * Any per-input refusal names its input (`client_msg_id`); that send's
+     * bubble is ended by [failSend] rather than left pending. An error naming
+     * no input may be the answer to a `fetch_older` (a rate limit, a scope
+     * this device may not read), so it ends any in-flight page request.
      */
     private fun handleTransportError(err: ErrorMessage) {
+        val clientMsgId = err.client_msg_id?.takeIf { it.isNotEmpty() }
+        if (clientMsgId != null) failSend(clientMsgId) else abandonLoadOlder()
         // Always surface the error. Stale-conversation gets a friendlier message;
         // everything else echoes the server's text.
-        _transientNotice.value =
+        _transientNotice.value = TransientNotice(
             if (err.code == ProtocolErrorCode.PROTOCOL_ERROR_CODE_STALE_CONVERSATION) {
                 "Queued message dropped — conversation advanced while offline."
             } else {
                 err.message?.takeIf { it.isNotBlank() } ?: "Server error"
-            }
+            },
+        )
+    }
+
+    /**
+     * End the send a refusal names (stale conversation, empty text, rate limit,
+     * …): its bubble becomes the same local "unsent — tap to retry" a TTL
+     * expiry leaves. Nothing is re-queued — the offline queue let go of the
+     * item on replay.
+     */
+    private fun failSend(clientMsgId: String) {
+        cancelOptimisticTtl(clientMsgId)
+        for ((appId, log) in _chatMessagesByApp.value) {
+            val idx = log.indexOfFirst { it.client_msg_id == clientMsgId && it.role == ChatRole.CHAT_ROLE_USER }
+            if (idx < 0) continue
+            val rebuilt = log.toMutableList().also { it[idx] = log[idx].copy(status = UNSENT_STATUS) }
+            _chatMessagesByApp.value = _chatMessagesByApp.value + (appId to rebuilt)
+            refreshThinkingForScope(appIdToScope(appId))
+            return
+        }
     }
 
     /** Drain offline messages through [transport] in order; stop on first failure. */
@@ -1190,11 +1339,20 @@ class AppViewModel : ViewModel() {
         _apps.value = updated
     }
 
+    /**
+     * Publish [log] as [appId]'s chat, dropping the oldest rows beyond
+     * [CHAT_LOG_CAP], and keep [seqByApp] to the server rows it still holds,
+     * so the load-older cursor follows a trim instead of leaving a gap.
+     */
+    private fun setChatLog(appId: String, log: List<ChatMessage>, seqs: Map<String, Long>) {
+        val bounded = log.takeLast(CHAT_LOG_CAP)
+        _chatMessagesByApp.value = _chatMessagesByApp.value + (appId to bounded)
+        seqByApp[appId] = bounded.mapNotNull { m -> seqs[m.id]?.let { m.id to it } }.toMap()
+    }
+
     /** Append a chat message; drop oldest beyond [CHAT_LOG_CAP] to bound memory. */
     private fun appendChatMessage(appId: String, msg: ChatMessage) {
-        val current = _chatMessagesByApp.value
-        val merged = (current[appId].orEmpty() + msg).takeLast(CHAT_LOG_CAP)
-        _chatMessagesByApp.value = current + (appId to merged)
+        setChatLog(appId, _chatMessagesByApp.value[appId].orEmpty() + msg, seqByApp[appId].orEmpty())
     }
 
     /**
@@ -1226,12 +1384,51 @@ class AppViewModel : ViewModel() {
         if (changed) _apps.value = rebuilt
     }
 
+    /**
+     * One tap the client is still waiting on, kept so `missing_inputs` and
+     * `busy` can re-send exactly the same action under a fresh command id.
+     */
+    internal data class PendingTap(
+        /** Component id of the tapped control — the tap identity on the wire. */
+        val actionId: String,
+        val inputs: Map<String, Any?>?,
+        val faceId: String,
+        /** App the tap was made in; [canResendTap] refuses once it is no longer active. */
+        val appId: String,
+        /** Build the tapped screen was rendered from; null when the face has no stamp yet. */
+        val appBuild: Long?,
+        /** The control's own `ask_agent` text, when the author wrote one. */
+        val askAgentText: String?,
+    )
+
     companion object {
         /** Proximity cache radius: content is kept for apps within this many carousel slots of active. */
         private const val NEIGHBOR_WINDOW = 1
 
-        /** Max chat messages retained per-app. */
-        private const val CHAT_LOG_CAP = 100
+        /**
+         * How many outstanding taps to remember. A tap resolves in one round
+         * trip; this only bounds the map if a server never answers.
+         */
+        private const val PENDING_TAP_LIMIT = 32
+
+        /** Banner button that hands a `missing_inputs` tap to the agent. */
+        private const val ASK_AGENT_LABEL = "Ask"
+
+        /** Banner button that re-sends a tap the agent was too busy to take. */
+        private const val RETRY_LABEL = "Retry"
+
+        /** Banner for a tap made while disconnected. */
+        private const val OFFLINE_TAP_NOTICE = "You're offline — action not sent."
+
+        /**
+         * Max chat rows retained per app: the host's 50-row window plus nine
+         * 50-row "load older" pages. Rows are text, so a scrolled-back app
+         * stays well under a megabyte; one that never pages holds ~50.
+         */
+        internal const val CHAT_LOG_CAP = 500
+
+        /** Id prefix of an optimistic bubble this device created; no server row has it. */
+        private const val LOCAL_ID_PREFIX = "local-"
 
         /**
          * Flip an optimistic bubble to `unsent` after this many ms without a server echo.
@@ -1241,13 +1438,6 @@ class AppViewModel : ViewModel() {
 
         /** Duration the "reset from another device" banner stays on screen. */
         internal const val RESET_NOTICE_FLASH_MS = 4_000L
-
-        /**
-         * How long to hold a `chatUpdate` for an unrecognised row id before giving up.
-         * 2s absorbs the race between `chatUpdate{running}` and the `chat`/`chatWindow`
-         * that introduces the row.
-         */
-        internal const val PENDING_UPDATE_TTL_MS = 2_000L
 
         /**
          * Local-only "gave up waiting" status — never sent on the wire.

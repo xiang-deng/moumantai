@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import filecmp
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -72,38 +73,79 @@ def run_kotlin(client_dir: Path, label: str) -> bool:
     return rc == 0
 
 
+# Reason the C leg was skipped, so the summary can say so loudly instead of
+# letting a green run imply three legs agreed when only two ran.
+C_SKIP_REASON: str | None = None
+
+
+def skip_c(reason: str) -> None:
+    """Print a loud, unmissable SKIPPED banner and record the reason."""
+    # A module-level flag rather than a return value: every caller is deep in a
+    # step function whose own return value already means "did this leg pass",
+    # and the summary at the very end is the only reader.
+    global C_SKIP_REASON  # noqa: PLW0603
+    C_SKIP_REASON = reason
+    bar = "!" * 72
+    print(f"  {bar}")
+    print(f"  !!  C LEG SKIPPED — {reason}")
+    print("  !!  TS and Kotlin agreed, but nothing verified the nanopb bindings.")
+    print(f"  {bar}")
+    return None
+
+
+def host_compiler() -> list[str] | None:
+    """
+    A compiler that emits binaries THIS machine can execute.
+
+    Not the ESP32 cross-compiler: this leg builds the fixture harness and then
+    runs it locally, so an `xtensa-esp-elf` binary is useless here. That is why
+    a machine can build and flash firmware all day and still skip this leg.
+
+    `zig cc` is last but is the only candidate that is sufficient on its own —
+    it bundles a libc, where a bare LLVM on Windows targets MSVC and cannot
+    find `stdio.h` unless Visual Studio is also installed.
+    """
+    env_cc = os.environ.get("CC", "").strip()
+    if env_cc:
+        parts = shlex.split(env_cc)
+        if parts and shutil.which(parts[0]):
+            return parts
+    for cand in ("cc", "gcc", "clang"):
+        if shutil.which(cand):
+            return [cand]
+    if shutil.which("zig"):
+        return ["zig", "cc"]
+    return None
+
+
 def run_c() -> bool | None:
     """Invoke the C leg (host-mode nanopb). Returns True/False or None (soft skip)."""
     import tempfile
 
     print("\n[C]     fixture round-trip via nanopb (host)")
 
-    cc = None
-    for cand in ("cc", "gcc", "clang"):
-        if shutil.which(cand):
-            cc = cand
-            break
+    cc = host_compiler()
     if cc is None:
-        print("  warn: no host C compiler on PATH — skipping C leg.")
+        skip_c("no host C compiler (set $CC, or install gcc/clang/zig)")
         return None
 
     transport = ROOT / "clients" / "esp32" / "components" / "transport"
     test_src = transport / "test" / "test_fixtures_roundtrip.c"
     proto_dir = transport / "generated" / "proto"
-    nanopb_runtime = transport / "managed_components"
 
-    # Locate nanopb runtime sources. Without ESP-IDF managed_components present
-    # we vendor it via uv: grpcio-tools ships nanopb's runtime headers.
-    # Fallback: clone via pip if missing.
+    # Locate the nanopb runtime. It comes from ESP-IDF's component manager, so
+    # `run_idf.py reconfigure` is what provides it — there is no uv/pip vendoring
+    # fallback (an earlier comment here claimed one), and no compiler can stand
+    # in for the sources, so a missing component means a skip.
     nanopb_src_candidates = [
         ROOT / "clients" / "esp32" / "managed_components" / "nikas-belogolov__nanopb",
         ROOT / "clients" / "esp32" / "managed_components" / "espressif__nanopb",
     ]
     nanopb_root = next((p for p in nanopb_src_candidates if p.is_dir()), None)
     if nanopb_root is None:
-        print(
-            "  warn: nanopb runtime not found under clients/esp32/managed_components/.\n"
-            "  Run `idf.py reconfigure` from clients/esp32/ to populate it. Skipping C leg."
+        skip_c(
+            "nanopb runtime missing under clients/esp32/managed_components/ "
+            "(run `clients/esp32/tools/run_idf.py reconfigure`)"
         )
         return None
 
@@ -114,7 +156,7 @@ def run_c() -> bool | None:
     ]
     for f in nanopb_pbc:
         if not f.is_file():
-            print(f"  warn: nanopb source missing: {f} — skipping C leg.")
+            skip_c(f"nanopb source missing: {f}")
             return None
 
     # All generated *.pb.c
@@ -123,11 +165,16 @@ def run_c() -> bool | None:
     with tempfile.TemporaryDirectory() as tmpdir:
         out = Path(tmpdir) / ("roundtrip.exe" if os.name == "nt" else "roundtrip")
         cmd = [
-            cc,
+            *cc,
             "-O0",
             "-g",
             "-std=c99",
             f"-I{nanopb_root}",
+            # The ESP-IDF nanopb component keeps its headers in `include/`,
+            # unlike an upstream nanopb tarball where they sit beside the .c
+            # files. Without this the leg fails on `pb.h` — so it never ran
+            # even on a machine that HAD a compiler.
+            f"-I{nanopb_root / 'include'}",
             f"-I{proto_dir}",
             str(test_src),
             *(str(p) for p in pb_c_files),
@@ -135,7 +182,7 @@ def run_c() -> bool | None:
             "-o",
             str(out),
         ]
-        print(f"  $ {cc} ... -> {out.name}")
+        print(f"  $ {' '.join(cc)} ... -> {out.name}")
         rc = subprocess.call(cmd)
         if rc != 0:
             print("  FAIL: build")
@@ -210,9 +257,15 @@ def main(argv: list[str]) -> int:
             print(f"  {e}")
         return 1
 
+    if c_status is False:
+        print("\nC leg failed; see the nanopb round-trip output above.")
+        return 1
+
     print(f"\nok: {count} fixtures byte-equal across TS + Kotlin (Android, Wear)")
     if c_status is None:
-        print("  (C leg skipped — no host C compiler on PATH)")
+        print(f"  SKIPPED: C leg did not run — {C_SKIP_REASON}")
+    else:
+        print("  C leg ran: nanopb bindings round-tripped too")
     return 0
 
 

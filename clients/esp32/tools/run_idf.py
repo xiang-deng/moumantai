@@ -22,6 +22,7 @@ from __future__ import annotations
 import os
 import pathlib
 import runpy
+import subprocess
 import sys
 
 
@@ -57,7 +58,47 @@ def find_tool_bin(name: str, subpath: str) -> pathlib.Path | None:
     return versions[-1] / subpath
 
 
+def _venv_python() -> pathlib.Path:
+    """The Espressif venv interpreter that owns idf.py's dependencies."""
+    bin_dir = "Scripts" if os.name == "nt" else "bin"
+    exe = "python.exe" if os.name == "nt" else "python"
+    return IDF_PYTHON_ENV / bin_dir / exe
+
+
+def _reexec_under_venv() -> None:
+    """
+    Re-run this script under the Espressif venv, unless already there.
+
+    `runpy` below executes idf.py IN THIS interpreter, so idf.py's imports
+    (`click`, `esp_idf_monitor`, …) resolve against whoever invoked us.
+    Prepending the venv's `Scripts` to PATH does not change that — it only
+    helps the subprocesses idf.py spawns. So a bare `python tools/run_idf.py`
+    died with `No module named 'click'` whenever `python` was any interpreter
+    other than the venv's, which on Windows is the usual case (the WindowsApps
+    shim, a mise python, or `uv run python`).
+    """
+    target = _venv_python()
+    if not target.is_file():
+        return  # No venv to switch to; let idf.py report it properly.
+    try:
+        if target.samefile(sys.executable):
+            return
+    except OSError:
+        if str(target).lower() == str(sys.executable).lower():
+            return
+    os.environ["MOUMANTAI_RUN_IDF_REEXEC"] = "1"
+    raise SystemExit(
+        subprocess.call(
+            [str(target), str(pathlib.Path(__file__).resolve()), *sys.argv[1:]]
+        )
+    )
+
+
 def main() -> int:
+    # Guard against a loop if the venv python somehow lands us back here.
+    if not os.environ.get("MOUMANTAI_RUN_IDF_REEXEC"):
+        _reexec_under_venv()
+
     python_scripts = IDF_PYTHON_ENV / ("Scripts" if os.name == "nt" else "bin")
     extra_path_parts = [
         python_scripts,

@@ -10,7 +10,7 @@
 
 The catalog encodes the rules every face author can rely on: per-component
 default sizing, valid modifier values, recipe patterns. Face authors use the
-typed SDK (`from 'moumantai'`) which consumes these closed sets — typos surface
+typed SDK (`from '@moumantai/app'`) which consumes these closed sets — typos surface
 as TypeScript errors at build time.
 
 ## Modifier reference

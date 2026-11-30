@@ -35,15 +35,19 @@ esp_err_t proto_encode_viewing(uint8_t *buf, size_t buf_cap, size_t *out_len, co
 esp_err_t proto_encode_reset_conversation(uint8_t *buf, size_t buf_cap, size_t *out_len, const char *scope);
 
 /**
- * Encode an InvokeToolMsg envelope (ClientMessage tag 9). `args` (when
+ * Encode an InvokeActionMsg envelope (ClientMessage tag 14). `inputs` (when
  * non-NULL) is walked as a cJSON tree and emitted as a
  * google.protobuf.Struct via a field-by-field encode callback — symmetric
  * with the decode-side struct_fields_cb. NULL emits an empty Struct.
- * Pass a non-NULL `client_request_id` (UUID) so the server's persistent
- * invoke_dedup table dedupes retries.
+ * Pass a non-NULL `client_command_id` (UUID); it is the host's unit of retry
+ * and dedup.
  */
-esp_err_t proto_encode_invoke_tool(uint8_t *buf, size_t buf_cap, size_t *out_len, const char *tool_name,
-                                   const char *source_face_id, const char *client_request_id, const cJSON *args);
+esp_err_t proto_encode_invoke_action(uint8_t *buf, size_t buf_cap, size_t *out_len, const char *face_id,
+                                     const char *action_id, const char *client_command_id, const char *app_id,
+                                     const cJSON *inputs);
+
+/** Encode ProjectionSnapshotRequest (ClientMessage tag 13). */
+esp_err_t proto_encode_projection_snapshot_request(uint8_t *buf, size_t buf_cap, size_t *out_len, const char *scope);
 
 #ifdef __cplusplus
 }

@@ -30,7 +30,7 @@ Every face should answer "what is the one thing a user does here?"
 
 On watch: one full-width chip, 1–2 words. No FAB. Numeric input opens the platform's voice/full-screen overlay — don't inline.
 
-On phone: a top-of-column `chip` with an `add` icon and a verb-noun label ("Log meal", "Add task", "Set goal" — not "Add" / "Submit"). **Do not use `scaffold.fab`.** The framework renders a chat FAB at `bottom: 16px; right: 16px` (`.chat-fab`, z-index 50) and Scaffold's `fab` slot renders `.moumantai-fab` at the same anchor (z-index 5) — the two overlap and the chat FAB visually hides the app FAB. The bottom-right corner belongs to the framework on the PWA; plugin apps own the body column. Diet-tracker (`apps/diet-tracker/faces/today/today.expanded.ts`) and the Todo app follow this convention.
+On phone: a top-of-column `chip` with an `add` icon and a verb-noun label ("Log meal", "Add task", "Set goal" — not "Add" / "Submit"). **Do not use `scaffold.fab`.** The framework's chat FAB (`clients/pwa/src/shell/BottomChatBar.module.css`) is `position: absolute; right: 16px; bottom: 16px + safe-area`, and Scaffold's `fab` slot renders `.moumantai-fab` (`shared/protocol/design-system/components.base.css`) absolutely into the same bottom-right corner — both at `z-index: var(--moumantai-z-raised)`. Two floating buttons in one corner at one z-index is a collision with no defined winner. The bottom-right corner belongs to the framework on the PWA; plugin apps own the body column. Diet-tracker (`apps/diet-tracker/faces/today/today.expanded.ts`) and the Todo app follow this convention.
 
 ### Faces are dashboards + intent triggers; chat is the form
 
@@ -85,14 +85,14 @@ Show **pending only**. Their completions naturally surface in Today's Logbook on
 
 ### Reference implementation
 
-`apps/todo/faces/today/` ships this pattern end-to-end. Resolver in `today.resolve.ts` runs three queries (overdue-pending, today-pending, completed-today via `substr(completed_at, 1, 10) = today`) and bakes section flags + stat-line spans + watch ring labels. Phone face (`today.expanded.ts`) composes Add chip → filter rail → date title → stat line OR celebration → three sections; watch face (`today.ts`) keeps the ring hero + a one-line headline.
+`apps/todo/faces/today/` ships this pattern end-to-end. Resolver in `today.resolve.ts` runs three queries (overdue-pending, today-pending, completed-today via `substr(completed_at, 1, 10) = today`) and bakes section flags + stat-line spans + watch ring labels. Phone face (`today.expanded.ts`) composes Add chip → filter rail → date title → stat line OR celebration → three sections; watch face (`today.compact.ts`) keeps the ring hero + a one-line headline.
 
 ## Progress and feedback
 
 No chart components. Use what's there:
 
-- **Daily goal ring** — `progress` with `variant: 'circular'`. Fitness-ring pattern.
-- **Per-item progress bar** — `progress(..., { variant: 'linear' })` inside a `listItem` trailing slot. Not on watch.
+- **Daily goal ring** — `progressRing`. Fitness-ring pattern. (There is no `progress` builder and no `variant` field: ring and bar are separate primitives — intrinsic-sized vs fill-width.)
+- **Per-item progress bar** — `progressBar` inside a `listItem` trailing slot. Not on watch.
 - **Hit/miss icon** — `icon('hit', 'check_circle')` vs `icon('miss', 'cancel')` chosen by the resolver.
 - **Relative time** — no built-in. Format in the resolver: `"3h ago"`, `"Yesterday"`, `"Apr 16"`.
 
@@ -101,7 +101,7 @@ No chart components. Use what's there:
 ```ts
 // Ring is an empty circle framing whitespace; the number floats below as a disconnected
 // sibling. If percent is 0 (no goal yet), the ring has NO colored fill — looks broken.
-progress('goal_ring', pathRef('/day/percent_of_goal'), 100, { variant: 'circular' }),
+progressRing('goal_ring', pathRef('/day/percent_of_goal'), 100),
 text('total_value', pathRef('/day/total_calories'), { typography: 'displayLarge' }),
 text('total_label', 'calories today', { typography: 'labelMedium' }),
 ```
@@ -111,13 +111,15 @@ text('total_label', 'calories today', { typography: 'labelMedium' }),
 ```ts
 // label + sublabel render INSIDE the ring. Big number is the headline, its context is
 // the subtitle, the arc is the glanceable progress.
-progress('goal_ring', pathRef('/day/percent_of_goal'), 100, {
-  variant: 'circular',
+progressRing('goal_ring', pathRef('/day/percent_of_goal'), 100, {
   label: pathRef('/day/total_display'),      // "650" — center of ring
   sublabel: pathRef('/day/goal_subtitle'),   // "of 2000 kcal" or "no goal set"
-  size: 180,                                  // 180 on phone; at most 100 on compact
+  size: 180,                                  // 180 on phone; at most 100 on compact (warned above 100)
 }),
 ```
+
+`progressBar` takes `label` but has no `sublabel` and no `size` — the in-ring
+headline is a ring-only affordance.
 
 Paired resolver:
 
@@ -157,7 +159,7 @@ Watch (compact) is not "phone minus rows." It's a different screen with differen
 | Padding | 0 or small | 16 |
 | Lists | ≤ 3 rows visible; often none | scrolling |
 | Primary input | chip → overlay | inline textfield, button |
-| Progress | circular only | circular OR linear |
+| Progress | `progressRing` only, ≤100dp | `progressRing` or `progressBar` |
 | Typography | one level smaller | full scale |
 
 When in doubt on watch: **one number, one label.** 100 / 2000. Ring around it. Done.
@@ -182,5 +184,6 @@ This keeps components mechanically generatable and domain logic in one testable 
 
 ## Source of truth
 
-- `apps/diet-tracker/faces/today/` — ring pattern done correctly.
-- `clients/pwa/src/renderer/renderers/feedback.tsx` — ProgressRenderer; shows where `label`/`sublabel` render.
+- `apps/diet-tracker/faces/today/` — ring pattern done correctly (`today.compact.ts` and `today.parts.ts`).
+- `clients/pwa/src/renderer/renderers/feedback.tsx` — `ProgressRingRenderer` / `ProgressBarRenderer`; shows exactly where `label` / `sublabel` render.
+- `clients/pwa/src/shell/BottomChatBar.module.css` — the chat FAB that owns the bottom-right corner.

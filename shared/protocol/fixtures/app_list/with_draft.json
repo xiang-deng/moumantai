@@ -1,0 +1,25 @@
+{
+  "apps": [
+    {
+      "appId": "home",
+      "label": "Home",
+      "icon": "home",
+      "position": 0,
+      "variant": "APP_VARIANT_LIVE"
+    },
+    {
+      "appId": "recipe-box",
+      "label": "Recipe Box",
+      "icon": "restaurant",
+      "position": 1,
+      "variant": "APP_VARIANT_DRAFT",
+      "draftId": "b7d4c8e2-3f51-4a90-9c11-2d6e8f0a0001",
+      "chatDisabled": true
+    }
+  ],
+  "stamp": {
+    "epoch": "1743120000000",
+    "generation": "4",
+    "revision": "0"
+  }
+}

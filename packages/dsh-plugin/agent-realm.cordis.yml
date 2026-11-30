@@ -1,0 +1,130 @@
+# Moumantai isolated mini-app agent & session realm.
+#
+# Loaded inside a dedicated child Cordis `Context` by
+# `@moumantai/dsh-plugin/agent-realm`, giving Moumantai's mini-app sessions,
+# agents, tools, presets, commands, and compaction their own private Cordis
+# event bus and `$DSH_HOME/moumantai/sessions` persistence root — completely
+# isolated from DSH Desktop / Web's coding sessions (`dsh-base`).
+
+- insert:
+    - id: mmt-timer
+      name: '@deepseek-ai/cordis-plugin-timer'
+    - id: mmt-session
+      name: '@deepseek-ai/dsh-session'
+    - id: mmt-sessions
+      name: '@deepseek-ai/dsh-session-persistence-jsonl'
+      config:
+        root: !!js dshHomePath('moumantai/sessions')
+        compression: none
+    - id: mmt-session-projection
+      name: '@deepseek-ai/dsh-session-projection'
+    - id: mmt-session-checkpoint-policy
+      name: '@deepseek-ai/dsh-session-checkpoint-policy'
+    - id: mmt-system-prompt
+      name: '@deepseek-ai/dsh-system-prompt'
+      config:
+        includeHarnessIdentity: false
+        includeRuntimeContext: false
+    - id: mmt-tools
+      name: '@deepseek-ai/dsh-tools'
+    - id: mmt-tool-executor-native
+      name: '@deepseek-ai/dsh-tool-executor-native'
+    - id: mmt-timeout-policy
+      name: '@deepseek-ai/dsh-tool-call-timeout-policy'
+    - id: mmt-agent
+      name: '@deepseek-ai/dsh-agent'
+    - id: mmt-agent-loop
+      name: '@deepseek-ai/dsh-agent-loop'
+      config:
+        agents: []
+    - id: mmt-llm-retry
+      name: '@deepseek-ai/dsh-llm-retry'
+    - id: mmt-agent-presets
+      name: '@deepseek-ai/dsh-agent-preset-registry'
+      config:
+        default: mmt-home
+    - id: mmt-preset-home
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: mmt-home
+        name: Moumantai Home
+        description: Moumantai home agent preset
+        plugins: []
+    - id: mmt-preset-edit
+      # The `mmt-edit` agent preset: DSH's sandboxed file stack for draft
+      # edit agents, isolated in one cordis:group so no service leaks.
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: mmt-edit
+        name: Moumantai Edit
+        description: Sandboxed file tools for Moumantai edit agents
+        plugins:
+          - id: mmt-edit-fs-stack
+            name: 'cordis:group'
+            group: true
+            isolate:
+              approval: true
+              fs: true
+              sandboxPolicy: true
+              subprocess: true
+              workingDirectory: true
+            config:
+              - id: mmt-edit-working-directory
+                name: '@deepseek-ai/dsh-working-directory'
+                config:
+                  cwd: !!js dshHomePath('moumantai', 'drafts', '.no-session-cwd')
+              - id: mmt-edit-sandbox-policy
+                name: '@deepseek-ai/dsh-sandbox-policy'
+                config:
+                  mode: workspace-write
+                  workspaceRoot: !!js dshHomePath('moumantai', 'drafts', '.no-session-cwd')
+              - id: mmt-edit-fs-sandbox
+                name: '@deepseek-ai/dsh-fs-sandbox'
+              - id: mmt-edit-approval
+                name: '@deepseek-ai/dsh-user-approval'
+                config:
+                  policy: never
+              - id: mmt-edit-subprocess
+                name: '@deepseek-ai/dsh-subprocess-local'
+              - id: mmt-edit-fs-observation-policy
+                name: '@deepseek-ai/dsh-fs-observation-policy'
+              - id: mmt-edit-tool-fs
+                name: '@deepseek-ai/dsh-tool-fs'
+              - id: mmt-edit-tool-fs-search
+                name: '@deepseek-ai/dsh-tool-fs-search'
+                config:
+                  sampleOverCapGlobResults: false
+    - id: mmt-commands
+      name: '@deepseek-ai/dsh-commands'
+    - id: mmt-time-context
+      name: '@deepseek-ai/dsh-time-context'
+    - id: mmt-token-meter
+      name: '@deepseek-ai/dsh-token-meter'
+    - id: mmt-spill-local
+      name: '@deepseek-ai/dsh-spill-local'
+    - id: mmt-compaction-basic
+      name: '@deepseek-ai/dsh-compaction-basic'
+    - id: mmt-tool-result-pruner
+      name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+      config:
+        thresholdChars: 8192
+        headChars: 4096
+        tailChars: 1024
+    - id: mmt-image-offload
+      name: '@deepseek-ai/dsh-compaction-image-offload'
+    - id: mmt-ui-actions
+      name: '@moumantai/dsh/ui-actions'
+      config:
+        queueDepth: 5
+        maxWaitMs: 8000
+    - id: mmt-app-agents
+      name: '@moumantai/dsh/app-agents'
+      config:
+        maxLiveAgents: 6
+        agentIdleMs: 300000
+    - id: mmt-agent-binding
+      name: '@moumantai/dsh/agent-binding'
+    - id: mmt-delegation
+      name: '@moumantai/dsh/delegation'
+    - id: mmt-chat
+      name: '@moumantai/dsh/chat-projection'

@@ -1,0 +1,8 @@
+{
+  "scope": "app:spend-tracker",
+  "faceId": "today",
+  "params": {
+    "range": "month",
+    "category": "groceries"
+  }
+}

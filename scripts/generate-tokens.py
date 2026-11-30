@@ -19,9 +19,16 @@ Token categories (both profiles must declare the same keys;
   Invariant (values must match across profiles):
     typographyLineHeight, shape, shapeAlias, elevation, motion, state, color, zIndex
 
-Usage: uv run python scripts/generate-tokens.py
+Usage: uv run python scripts/generate-tokens.py [--check]
+
+`--check` re-runs generation and fails if any committed output is stale, the
+same contract as `build-protocol.py --check` and `build-design-system.py
+--check`. Without it a token edit could land with the generated files behind
+it and every gate still green — which is exactly how the header prose in
+`generated_tokens.h` and `tokens.css` drifted.
 """
 
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -409,43 +416,80 @@ def generate_c_header(profile: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def write_file(path: Path, content: str) -> None:
+def write_or_check(path: Path, content: str, check: bool) -> bool:
+    """Write `content` to `path`. In check mode, return True iff stale.
+
+    Both branches compare via `read_text`, which decodes the on-disk newlines
+    to LF. That is deliberate: `write_text` re-encodes to `os.linesep`, so the
+    files carry CRLF on Windows while `.gitattributes` pins them to LF. A byte
+    comparison would therefore report every output stale on a Windows checkout.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists() and path.read_text(encoding="utf-8") == content:
+    existing = path.read_text(encoding="utf-8") if path.exists() else None
+    if check:
+        if existing != content:
+            print(f"  [STALE] {path.relative_to(ROOT)}")
+            return True
+        print(f"  [ok]    {path.relative_to(ROOT)}")
+        return False
+    if existing == content:
         print(f"  [unchanged] {path.relative_to(ROOT)}")
-        return
+        return False
     path.write_text(content, encoding="utf-8")
     print(f"  [generated] {path.relative_to(ROOT)}")
+    return False
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Fail (exit 1) if any committed output is stale.",
+    )
+    args = parser.parse_args()
+
     print("Loading token profiles...")
     profiles = {
         "compact": load_profile("compact"),
         "expanded": load_profile("expanded"),
     }
 
-    print("Generating outputs:")
-    write_file(PWA_OUT, generate_pwa_css(profiles["expanded"]))
-    write_file(
-        ANDROID_BASE / "CompactTokens.kt",
-        generate_kotlin(
-            profiles["compact"], "CompactTokens", "com.moumantai.client.generated"
+    outputs = [
+        (PWA_OUT, generate_pwa_css(profiles["expanded"])),
+        (
+            ANDROID_BASE / "CompactTokens.kt",
+            generate_kotlin(
+                profiles["compact"], "CompactTokens", "com.moumantai.client.generated"
+            ),
         ),
-    )
-    write_file(
-        ANDROID_BASE / "ExpandedTokens.kt",
-        generate_kotlin(
-            profiles["expanded"], "ExpandedTokens", "com.moumantai.client.generated"
+        (
+            ANDROID_BASE / "ExpandedTokens.kt",
+            generate_kotlin(
+                profiles["expanded"], "ExpandedTokens", "com.moumantai.client.generated"
+            ),
         ),
-    )
-    write_file(
-        WEAR_BASE / "CompactTokens.kt",
-        generate_kotlin(
-            profiles["compact"], "CompactTokens", "com.moumantai.wear.generated"
+        (
+            WEAR_BASE / "CompactTokens.kt",
+            generate_kotlin(
+                profiles["compact"], "CompactTokens", "com.moumantai.wear.generated"
+            ),
         ),
-    )
-    write_file(ESP32_OUT, generate_c_header(profiles["expanded"]))
+        (ESP32_OUT, generate_c_header(profiles["expanded"])),
+    ]
+
+    print("Checking outputs:" if args.check else "Generating outputs:")
+    stale = [
+        path for path, content in outputs if write_or_check(path, content, args.check)
+    ]
+
+    if stale:
+        print(
+            f"{len(stale)} token output(s) stale. "
+            "Run `task tokens` and commit the result.",
+            file=sys.stderr,
+        )
+        return 1
     print("Done.")
     return 0
 

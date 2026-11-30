@@ -25,6 +25,26 @@
   animation: toast-in var(--m-sheet) var(--ease-out);
 }
 
+/* Toasts with an action lay the label and the button on one row. */
+.toast:has(.action) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  justify-content: space-between;
+}
+
+.action {
+  flex: 0 0 auto;
+  border: none;
+  background: none;
+  color: var(--accent, currentColor);
+  font: inherit;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
 .error {
   border-color: var(--danger);
   color: var(--danger);

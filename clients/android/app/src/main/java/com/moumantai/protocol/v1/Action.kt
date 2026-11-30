@@ -37,7 +37,7 @@ import okio.ByteString
  * Component-attached action
  * ---------------------------------------------------------------------------
  * Action carried inside every interactive component. The dispatcher resolves
- * `{path: "..."}` placeholders in `args` and sends an `InvokeToolMsg`.
+ * `{path: "..."}` placeholders in `args` and sends an `InvokeActionMsg`.
  * `tool` is either an app-defined tool name or the framework-synthesized
  * `view_<faceId>` for view steering.
  */
@@ -55,10 +55,11 @@ public class Action(
   public val tool: String = "",
   args: Map<String, *>? = null,
   /**
-   * Author-supplied prompt sent verbatim to the user when the tool reports
-   * missing-required args. Skips the LLM escalation turn. Absent → normal
-   * LLM-driven escalation.
+   * DEPRECATED — superseded by `ask_agent`. v1 posted this verbatim instead of
+   * running the LLM escalation turn; v2's UI-action path never reads it. The
+   * field stays on the wire (additive-only) so v1 clients keep parsing.
    */
+  @Deprecated(message = "escalation_prompt is deprecated")
   @field:WireField(
     tag = 3,
     adapter = "com.squareup.wire.ProtoAdapter#STRING",
@@ -66,6 +67,17 @@ public class Action(
     schemaIndex = 2,
   )
   public val escalation_prompt: String? = null,
+  /**
+   * Author-supplied prompt when the user should talk to the agent instead of
+   * a direct tool call. Replaces escalation_prompt for v2 authors.
+   */
+  @field:WireField(
+    tag = 4,
+    adapter = "com.squareup.wire.ProtoAdapter#STRING",
+    jsonName = "askAgent",
+    schemaIndex = 3,
+  )
+  public val ask_agent: String? = null,
   unknownFields: ByteString = ByteString.EMPTY,
 ) : AndroidMessage<Action, Nothing>(ADAPTER, unknownFields) {
   /**
@@ -94,6 +106,7 @@ public class Action(
     if (tool != other.tool) return false
     if (args != other.args) return false
     if (escalation_prompt != other.escalation_prompt) return false
+    if (ask_agent != other.ask_agent) return false
     return true
   }
 
@@ -104,6 +117,7 @@ public class Action(
       result = result * 37 + tool.hashCode()
       result = result * 37 + (args?.hashCode() ?: 0)
       result = result * 37 + (escalation_prompt?.hashCode() ?: 0)
+      result = result * 37 + (ask_agent?.hashCode() ?: 0)
       super.hashCode = result
     }
     return result
@@ -114,6 +128,7 @@ public class Action(
     result += """tool=${sanitize(tool)}"""
     if (args != null) result += """args=$args"""
     if (escalation_prompt != null) result += """escalation_prompt=${sanitize(escalation_prompt)}"""
+    if (ask_agent != null) result += """ask_agent=${sanitize(ask_agent)}"""
     return result.joinToString(prefix = "Action{", separator = ", ", postfix = "}")
   }
 
@@ -121,8 +136,9 @@ public class Action(
     tool: String = this.tool,
     args: Map<String, *>? = this.args,
     escalation_prompt: String? = this.escalation_prompt,
+    ask_agent: String? = this.ask_agent,
     unknownFields: ByteString = this.unknownFields,
-  ): Action = Action(tool, args, escalation_prompt, unknownFields)
+  ): Action = Action(tool, args, escalation_prompt, ask_agent, unknownFields)
 
   public companion object {
     @JvmField
@@ -143,6 +159,7 @@ public class Action(
           size += ProtoAdapter.STRUCT_MAP.encodedSizeWithTag(2, value.args)
         }
         size += ProtoAdapter.STRING.encodedSizeWithTag(3, value.escalation_prompt)
+        size += ProtoAdapter.STRING.encodedSizeWithTag(4, value.ask_agent)
         return size
       }
 
@@ -154,11 +171,13 @@ public class Action(
           ProtoAdapter.STRUCT_MAP.encodeWithTag(writer, 2, value.args)
         }
         ProtoAdapter.STRING.encodeWithTag(writer, 3, value.escalation_prompt)
+        ProtoAdapter.STRING.encodeWithTag(writer, 4, value.ask_agent)
         writer.writeBytes(value.unknownFields)
       }
 
       override fun encode(writer: ReverseProtoWriter, `value`: Action) {
         writer.writeBytes(value.unknownFields)
+        ProtoAdapter.STRING.encodeWithTag(writer, 4, value.ask_agent)
         ProtoAdapter.STRING.encodeWithTag(writer, 3, value.escalation_prompt)
         if (value.args != null) {
           ProtoAdapter.STRUCT_MAP.encodeWithTag(writer, 2, value.args)
@@ -172,11 +191,13 @@ public class Action(
         var tool: String = ""
         var args: Map<String, *>? = null
         var escalation_prompt: String? = null
+        var ask_agent: String? = null
         val unknownFields = reader.forEachTag { tag ->
           when (tag) {
             1 -> tool = ProtoAdapter.STRING.decode(reader)
             2 -> args = ProtoAdapter.STRUCT_MAP.decode(reader)
             3 -> escalation_prompt = ProtoAdapter.STRING.decode(reader)
+            4 -> ask_agent = ProtoAdapter.STRING.decode(reader)
             else -> reader.readUnknownField(tag)
           }
         }
@@ -184,6 +205,7 @@ public class Action(
           tool = tool,
           args = args,
           escalation_prompt = escalation_prompt,
+          ask_agent = ask_agent,
           unknownFields = unknownFields
         )
       }

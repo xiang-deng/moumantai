@@ -15,8 +15,8 @@ android {
         applicationId = "com.moumantai.client"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "0.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -71,7 +71,9 @@ wire {
     // Emit Kotlin under src/main/java/<proto-package-path>. With package
     // `moumantai.v1`, that resolves to src/main/java/moumantai/v1/*.kt.
     kotlin {
-        out = "${projectDir}/src/main/java"
+        // `-PwireOut=<dir>`: scripts/build-protocol.py generates into a temp stage,
+        // so `protocol:gen-check` can diff it without ever writing the tree.
+        out = providers.gradleProperty("wireOut").getOrElse("${projectDir}/src/main/java")
         android = true // AndroidX-aware codegen (Parcelable, Bundle support)
     }
 }

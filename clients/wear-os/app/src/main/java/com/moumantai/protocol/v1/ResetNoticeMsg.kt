@@ -31,11 +31,11 @@ import kotlin.Suppress
 import okio.ByteString
 
 /**
- * Server → client notice broadcast to every socket viewing the scope before
- * its conversation is reset. Clients suppress when
- * `requester_session_id == transport.current_session_id` (only other devices
- * need to surface a banner). Emitted before the empty `chatWindow` so the UI
- * can overlay a banner on the about-to-vanish history.
+ * Server → client notice that another device reset the conversation of the
+ * scope this one is viewing. Sent after the reset, to every OTHER connection
+ * whose view scope is that scope — never to the requester. The new window
+ * itself arrives as that scope's chat `ProjectionSnapshot`, which may land
+ * before or after this notice.
  */
 public class ResetNoticeMsg(
   /**
@@ -49,7 +49,8 @@ public class ResetNoticeMsg(
   )
   public val scope: String = "",
   /**
-   * UUID of the NEW conversation that will follow in `chatWindow`.
+   * Id of the NEW conversation (the value `ChatSnapshot.conversation_id`
+   * now carries).
    */
   @field:WireField(
     tag = 2,

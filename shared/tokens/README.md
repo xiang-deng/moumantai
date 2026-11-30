@@ -76,7 +76,7 @@ The proto `SizeClass` enum has two real classes today (`SIZE_CLASS_COMPACT = 1`,
 
 1. Add `SIZE_CLASS_LARGE = 3;` (next free value) to `enums.proto`.
 2. `task protocol:gen`.
-3. Update `classifyWidth` in `server/src/server/transport/ws-server.ts`.
+3. Update `classifyWidth` in `packages/device-server/src/wire.ts` (re-exported from `index.ts`).
 4. Add `shared/tokens/large.yaml`; update both other profiles for shape parity.
 5. Extend `generate-tokens.py` to emit a third profile per target.
 6. Update each client's theme to branch on the new enum.

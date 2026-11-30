@@ -17,6 +17,7 @@ import com.squareup.wire.ReverseProtoWriter
 import com.squareup.wire.Syntax.PROTO_3
 import com.squareup.wire.WireField
 import com.squareup.wire.`internal`.JvmField
+import com.squareup.wire.`internal`.immutableCopyOfStruct
 import com.squareup.wire.`internal`.sanitize
 import kotlin.Any
 import kotlin.AssertionError
@@ -28,6 +29,7 @@ import kotlin.Long
 import kotlin.Nothing
 import kotlin.String
 import kotlin.Suppress
+import kotlin.collections.Map
 import okio.ByteString
 
 /**
@@ -46,8 +48,32 @@ public class ViewingMsg(
     schemaIndex = 0,
   )
   public val scope: String = "",
+  /**
+   * The face inside `scope` the device is showing. Absent == the whole scope
+   * (a client that does not track faces, or a scope with a single face).
+   */
+  @field:WireField(
+    tag = 2,
+    adapter = "com.squareup.wire.ProtoAdapter#STRING",
+    jsonName = "faceId",
+    schemaIndex = 1,
+  )
+  public val face_id: String? = null,
+  params: Map<String, *>? = null,
   unknownFields: ByteString = ByteString.EMPTY,
 ) : AndroidMessage<ViewingMsg, Nothing>(ADAPTER, unknownFields) {
+  /**
+   * View-state the device is showing `face_id` with — the same bag the
+   * synthesized `view_<faceId>` tool writes. Absent == the face's defaults.
+   */
+  @field:WireField(
+    tag = 3,
+    adapter = "com.squareup.wire.ProtoAdapter#STRUCT_MAP",
+    label = WireField.Label.OMIT_IDENTITY,
+    schemaIndex = 2,
+  )
+  public val params: Map<String, *>? = immutableCopyOfStruct("params", params)
+
   @Deprecated(
     message = "Shouldn't be used in Kotlin",
     level = DeprecationLevel.HIDDEN,
@@ -60,6 +86,8 @@ public class ViewingMsg(
     if (other !is ViewingMsg) return false
     if (unknownFields != other.unknownFields) return false
     if (scope != other.scope) return false
+    if (face_id != other.face_id) return false
+    if (params != other.params) return false
     return true
   }
 
@@ -68,6 +96,8 @@ public class ViewingMsg(
     if (result == 0) {
       result = unknownFields.hashCode()
       result = result * 37 + scope.hashCode()
+      result = result * 37 + (face_id?.hashCode() ?: 0)
+      result = result * 37 + (params?.hashCode() ?: 0)
       super.hashCode = result
     }
     return result
@@ -76,11 +106,17 @@ public class ViewingMsg(
   override fun toString(): String {
     val result = mutableListOf<String>()
     result += """scope=${sanitize(scope)}"""
+    if (face_id != null) result += """face_id=${sanitize(face_id)}"""
+    if (params != null) result += """params=$params"""
     return result.joinToString(prefix = "ViewingMsg{", separator = ", ", postfix = "}")
   }
 
-  public fun copy(scope: String = this.scope, unknownFields: ByteString = this.unknownFields):
-      ViewingMsg = ViewingMsg(scope, unknownFields)
+  public fun copy(
+    scope: String = this.scope,
+    face_id: String? = this.face_id,
+    params: Map<String, *>? = this.params,
+    unknownFields: ByteString = this.unknownFields,
+  ): ViewingMsg = ViewingMsg(scope, face_id, params, unknownFields)
 
   public companion object {
     @JvmField
@@ -97,6 +133,10 @@ public class ViewingMsg(
         if (value.scope != "") {
           size += ProtoAdapter.STRING.encodedSizeWithTag(1, value.scope)
         }
+        size += ProtoAdapter.STRING.encodedSizeWithTag(2, value.face_id)
+        if (value.params != null) {
+          size += ProtoAdapter.STRUCT_MAP.encodedSizeWithTag(3, value.params)
+        }
         return size
       }
 
@@ -104,11 +144,19 @@ public class ViewingMsg(
         if (value.scope != "") {
           ProtoAdapter.STRING.encodeWithTag(writer, 1, value.scope)
         }
+        ProtoAdapter.STRING.encodeWithTag(writer, 2, value.face_id)
+        if (value.params != null) {
+          ProtoAdapter.STRUCT_MAP.encodeWithTag(writer, 3, value.params)
+        }
         writer.writeBytes(value.unknownFields)
       }
 
       override fun encode(writer: ReverseProtoWriter, `value`: ViewingMsg) {
         writer.writeBytes(value.unknownFields)
+        if (value.params != null) {
+          ProtoAdapter.STRUCT_MAP.encodeWithTag(writer, 3, value.params)
+        }
+        ProtoAdapter.STRING.encodeWithTag(writer, 2, value.face_id)
         if (value.scope != "") {
           ProtoAdapter.STRING.encodeWithTag(writer, 1, value.scope)
         }
@@ -116,19 +164,26 @@ public class ViewingMsg(
 
       override fun decode(reader: ProtoReader): ViewingMsg {
         var scope: String = ""
+        var face_id: String? = null
+        var params: Map<String, *>? = null
         val unknownFields = reader.forEachTag { tag ->
           when (tag) {
             1 -> scope = ProtoAdapter.STRING.decode(reader)
+            2 -> face_id = ProtoAdapter.STRING.decode(reader)
+            3 -> params = ProtoAdapter.STRUCT_MAP.decode(reader)
             else -> reader.readUnknownField(tag)
           }
         }
         return ViewingMsg(
           scope = scope,
+          face_id = face_id,
+          params = params,
           unknownFields = unknownFields
         )
       }
 
       override fun redact(`value`: ViewingMsg): ViewingMsg = value.copy(
+        params = value.params?.let(ProtoAdapter.STRUCT_MAP::redact),
         unknownFields = ByteString.EMPTY
       )
     }

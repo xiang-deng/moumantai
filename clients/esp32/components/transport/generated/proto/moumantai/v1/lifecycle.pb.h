@@ -59,20 +59,23 @@ typedef struct _moumantai_v1_ErrorMessage {
     moumantai_v1_ProtocolErrorCode code;
     /* Human-readable detail for logs / UI surfacing. Never secrets. */
     char message[256];
-    /* If set, client should retry after this many milliseconds (used with
- `rate_limited`, `session_busy`). */
+    /* If set, client should retry after this many milliseconds. Sent with
+ `RATE_LIMITED`. */
     bool has_retry_after_ms;
     int32_t retry_after_ms;
-    /* The `client_msg_id` of the offending input, if applicable. Populated on
- `stale_conversation` so the client can correlate the error back to a
- specific offline-queue item. */
+    /* The `client_msg_id` of the chat input this error refuses. Set on every
+ refusal of one specific `ChatInput` (a stale conversation, empty text, a
+ rate limit, an unusable image, …) so the client ends THAT optimistic
+ bubble rather than guessing which pending send died. Unset on an error
+ about anything else. */
     bool has_client_msg_id;
     char client_msg_id[64];
 } moumantai_v1_ErrorMessage;
 
 /* Client requests a non-destructive reset of a scope's conversation.
  Server aborts any in-flight turn, archives the current conversation, and
- starts a fresh one. Response: `ChatWindowMsg` with empty entries. */
+ starts a fresh one. There is no direct reply: the scope's viewers receive
+ its new window as a chat `ProjectionSnapshot` at a new stamp generation. */
 typedef struct _moumantai_v1_ResetConversationMsg {
     /* 'home' or 'app:<app_id>'. */
     char scope[64];
@@ -83,16 +86,17 @@ typedef struct _moumantai_v1_ResetConversationMsg {
     moumantai_v1_ChatKind kind;
 } moumantai_v1_ResetConversationMsg;
 
-/* Server → client notice broadcast to every socket viewing the scope before
- its conversation is reset. Clients suppress when
- `requester_session_id == transport.current_session_id` (only other devices
- need to surface a banner). Emitted before the empty `chatWindow` so the UI
- can overlay a banner on the about-to-vanish history. */
+/* Server → client notice that another device reset the conversation of the
+ scope this one is viewing. Sent after the reset, to every OTHER connection
+ whose view scope is that scope — never to the requester. The new window
+ itself arrives as that scope's chat `ProjectionSnapshot`, which may land
+ before or after this notice. */
 typedef struct _moumantai_v1_ResetNoticeMsg {
     /* 'home' or 'app:<app_id>' — scope whose conversation was reset. */
     char scope[64];
-    /* UUID of the NEW conversation that will follow in `chatWindow`. */
-    char conversation_id[64];
+    /* Id of the NEW conversation (the value `ChatSnapshot.conversation_id`
+ now carries). */
+    char conversation_id[128];
     /* WebSocket session_id of the device that issued the reset. */
     char requester_session_id[64];
     /* ISO-8601 timestamp of reset. */
@@ -207,7 +211,7 @@ extern const pb_msgdesc_t moumantai_v1_ResetNoticeMsg_msg;
 #define moumantai_v1_DeviceProfile_size          24
 #define moumantai_v1_ErrorMessage_size           336
 #define moumantai_v1_ResetConversationMsg_size   67
-#define moumantai_v1_ResetNoticeMsg_size         228
+#define moumantai_v1_ResetNoticeMsg_size         293
 #define moumantai_v1_ServerHello_size            67
 
 #ifdef __cplusplus

@@ -1,0 +1,125 @@
+{
+  "name": "@moumantai/runtime",
+  "description": "Moumantai mini-app plane: control store, directory, builds, databases, activator, app rows, faces, refresh, devices.",
+  "version": "0.2.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./control-store": {
+      "types": "./lib/control-store.d.ts",
+      "default": "./lib/control-store.js"
+    },
+    "./app-directory": {
+      "types": "./lib/directory/index.d.ts",
+      "default": "./lib/directory/index.js"
+    },
+    "./app-builds": {
+      "types": "./lib/builds/index.d.ts",
+      "default": "./lib/builds/index.js"
+    },
+    "./app-databases": {
+      "types": "./lib/databases/index.d.ts",
+      "default": "./lib/databases/index.js"
+    },
+    "./app-installer": {
+      "types": "./lib/install/index.d.ts",
+      "default": "./lib/install/index.js"
+    },
+    "./registry": {
+      "types": "./lib/registry/index.d.ts",
+      "default": "./lib/registry/index.js"
+    },
+    "./app-activator": {
+      "types": "./lib/activator/index.d.ts",
+      "default": "./lib/activator/index.js"
+    },
+    "./app": {
+      "types": "./lib/app/index.d.ts",
+      "default": "./lib/app/index.js"
+    },
+    "./home": {
+      "types": "./lib/home/plugin.d.ts",
+      "default": "./lib/home/plugin.js"
+    },
+    "./devices": {
+      "types": "./lib/devices/index.d.ts",
+      "default": "./lib/devices/index.js"
+    },
+    "./face-runtime": {
+      "types": "./lib/faces/index.d.ts",
+      "default": "./lib/faces/index.js"
+    },
+    "./refresh-runtime": {
+      "types": "./lib/refresh/index.d.ts",
+      "default": "./lib/refresh/index.js"
+    },
+    "./dev-watch": {
+      "types": "./lib/install/dev-watch.d.ts",
+      "default": "./lib/install/dev-watch.js"
+    },
+    "./import-v1": {
+      "types": "./lib/import-v1/index.d.ts",
+      "default": "./lib/import-v1/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "node ../../scripts/clean-lib.mjs .",
+    "prepack": "npm run clean && npm run build"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/cordis-plugin-timer": "^1.2.0",
+    "@deepseek-ai/dsh-agent-preset-registry": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-atomic-write": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-credentials": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-settings": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-storage-domain": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-util-values": "0.2.2-rc.5"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "3.19.0",
+    "@moumantai/app": "0.2.0",
+    "@moumantai/app-tools": "0.2.0",
+    "@moumantai/protocol": "0.2.0",
+    "@types/better-sqlite3": "^7.6.0",
+    "better-sqlite3": "^12.6.2",
+    "drizzle-orm": "^0.45.2",
+    "yaml": "^2.9.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/cordis-plugin-include": "1.1.0",
+    "@deepseek-ai/cordis-plugin-loader": "1.1.0",
+    "@deepseek-ai/cordis-plugin-timer": "1.2.0",
+    "@deepseek-ai/dsh-agent-preset": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-agent-preset-registry": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-atomic-write": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-config-editor": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-credentials": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-settings": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-storage": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-storage-domain": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-storage-json": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-util-values": "0.2.2-rc.5",
+    "@moumantai/dsh-test-llm": "0.2.0",
+    "@moumantai/test-support": "0.2.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.0.18"
+  }
+}

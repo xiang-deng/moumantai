@@ -33,11 +33,15 @@ Per tool:
 ```
 ### `add_meal`
 - Purpose: append one meal row
-- Params: name:string(req), calories:number(req), meal_type:string(req), eaten_at:string?
+- Input (zod): name:string, calories:number, meal_type:enum, eaten_at:string?
 - Success: `return { result: { success: true, id: <uuid> } }`  ← outer `{ result: ... }` is required by ToolResult
 - Failure: `return { result: null, error: '...' }` on invalid input
 - Story: US-1
 ```
+
+`Input` becomes the tool's zod `input` schema verbatim, so declare it the way zod
+will: enums as enums, optionals as optionals. Anything you would otherwise
+hand-check at the top of `execute` belongs here.
 
 Every `Success:` line must show the outer `{ result: ... }` wrapper — authors who pattern-match on a missing wrapper write `return { success: true, id }` and fail `tsc`. No orphan tools (no user story → delete or add a story).
 
@@ -69,7 +73,7 @@ Variants:
 
 Rules of thumb:
 - Face id is user-facing singular (`today`, `history`, `goals`). Not `summary`, not `main`.
-- Compact variant mandatory, expanded typical.
+- **Both variants are mandatory**, and each is its own entry in the app's `faces` array (same `id`, different `kind`). A face with only a compact entry renders the watch layout on phones.
 - Two variants share one resolver. If two faces have identical shapes, they're the same face.
 - Faces are read-only — mutations are tools fired from server events, not face logic.
 
@@ -81,11 +85,21 @@ Standard answer: compact = body only; expanded = + TopBar + padding. Exotic only
 
 ### 6. Test plan (10–30 lines)
 
-- Integration: one `it(...)` per tool, one per face resolver, + boot/migrate/register smoke.
-- E2E: four cases (launcher, compact, expanded, mutation).
-- Per test, one sentence on what it asserts.
+App-specific tests live in the **apps repo** (`moumantai-apps`) — this host
+repo's suites must not import from `apps/`. So the plan has two halves:
 
-File names are not a plan. "Test X asserts Y given Z" is a plan.
+- **App-owned assertions** — one per tool (result shape AND the row it wrote), one
+  per face resolver (the exact declared shape), plus every delete/update tool's
+  not-found path. Write them as sentences, in the design doc, whether or not a
+  runner exists yet: they are the contract the faces bind to.
+- **Host-side gates** you actually run from this checkout:
+  `task apps:typecheck`; `npx moumantai app migrate-gen <path>` (a real `.sql`
+  must appear); `packages/runtime/tests/composition/real-apps.test.ts` once the
+  app is listed there (install → migrate → activate → every face in **both** size
+  classes → a tapped tool); `task e2e` for the UI flow.
+
+Per test, one sentence on what it asserts. File names are not a plan. "Test X
+asserts Y given Z" is a plan. See `references/testing.md` for the full loop.
 
 ## Worked example: diet-tracker
 
@@ -137,26 +151,26 @@ Resolver: { goal: { calories_per_day, set_at | null }, today_status: { total_cal
 Variants: goals/goals.compact.ts (current goal, today's ring); goals/goals.expanded.ts (number input + "Save" button fires set_daily_goal).
 
 ## Size-class plan
-Compact (default, watch/iot-small): body only, spacing 8; circular progress; avoid lists > 3.
-Expanded (phone): TopBar per face; spacing 16, padding 16; primary-action chip.
-Medium: falls back to default.
+Compact (≤240dp, watch/iot-small): body only, spacing 8; progressRing; avoid lists > 3.
+Expanded (>240dp, phone/tablet/panel): TopBar per face; spacing 16, padding 16; primary-action chip.
+Every face registers BOTH — there are only these two size classes.
 
 ## Tests
-Integration (server/tests/integration/<app-id>.test.ts — lives in apps repo per boundary rule):
-- boots + migrates; registers 6 tools + 3 faces
-- add_meal inserts row, returns id; rejects invalid meal_type
+App-owned assertions (live in the apps repo — host suites must not import from `apps/`):
+- add_meal inserts row, returns id; zod rejects an invalid meal_type
 - query_meals with/without meal_type filter; with days_back
 - delete_meal valid + not-found error path
 - daily_summary handles no-goal case (percent_of_goal=100)
 - set_daily_goal appends; get_goal returns most recent
 - each face resolver asserts its declared shape
 
-E2E (server/tests/e2e/test_<app_id>.py — lives in apps repo per boundary rule):
-- launcher lists Diet Tracker
-- phone default: Today face TopBar visible; ring rendered
-- switch to watch: Today compact renders ring only (no TopBar, no list)
-- vertical swipe: History, then Goals (position order)
-- mutation (if LLM key): add a meal via chat → Today total updates; else SKIP
+Host-side gates (run from this checkout):
+- `task apps:typecheck` — the app still matches the SDK's generated option types
+- `npx moumantai app migrate-gen apps/diet-tracker` — a real `.sql` appears; journal updated
+- `real-apps.test.ts` — installs, migrates, activates, registers 6 tools + 3 faces,
+  resolves all 3 faces in BOTH size classes, runs a tapped tool against the real DB
+- `task e2e` — launcher lists Diet Tracker; Today renders; a tap raises the
+  missing-inputs sheet and the filled sheet updates the total
 ```
 
 Every column, tool, face, and test in `apps/diet-tracker/` traces to a line here. That's the standard.
@@ -164,4 +178,6 @@ Every column, tool, face, and test in `apps/diet-tracker/` traces to a line here
 ## Source of truth
 
 - `.claude/skills/build-moumantai-app/templates/design.md.tmpl` — blank skeleton.
-- `apps/diet-tracker/design.md` — the worked example as it actually shipped.
+- `apps/todo/design.md` — a shipped design doc, all six sections, including a
+  test plan written as assertions rather than filenames.
+- `apps/scoreboard/design.md` — the same for an upstream-data app.

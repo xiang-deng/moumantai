@@ -46,6 +46,16 @@ public class VoiceState(
     schemaIndex = 0,
   )
   public val state: VoiceStateValue = VoiceStateValue.VOICE_STATE_VALUE_UNSPECIFIED,
+  /**
+   * Staleness stamp for snapshot/delta apply.
+   */
+  @field:WireField(
+    tag = 100,
+    adapter = "com.moumantai.protocol.v1.Stamp#ADAPTER",
+    label = WireField.Label.OMIT_IDENTITY,
+    schemaIndex = 1,
+  )
+  public val stamp: Stamp? = null,
   unknownFields: ByteString = ByteString.EMPTY,
 ) : AndroidMessage<VoiceState, Nothing>(ADAPTER, unknownFields) {
   @Deprecated(
@@ -60,6 +70,7 @@ public class VoiceState(
     if (other !is VoiceState) return false
     if (unknownFields != other.unknownFields) return false
     if (state != other.state) return false
+    if (stamp != other.stamp) return false
     return true
   }
 
@@ -68,6 +79,7 @@ public class VoiceState(
     if (result == 0) {
       result = unknownFields.hashCode()
       result = result * 37 + state.hashCode()
+      result = result * 37 + (stamp?.hashCode() ?: 0)
       super.hashCode = result
     }
     return result
@@ -76,11 +88,15 @@ public class VoiceState(
   override fun toString(): String {
     val result = mutableListOf<String>()
     result += """state=$state"""
+    if (stamp != null) result += """stamp=$stamp"""
     return result.joinToString(prefix = "VoiceState{", separator = ", ", postfix = "}")
   }
 
-  public fun copy(state: VoiceStateValue = this.state, unknownFields: ByteString =
-      this.unknownFields): VoiceState = VoiceState(state, unknownFields)
+  public fun copy(
+    state: VoiceStateValue = this.state,
+    stamp: Stamp? = this.stamp,
+    unknownFields: ByteString = this.unknownFields,
+  ): VoiceState = VoiceState(state, stamp, unknownFields)
 
   public companion object {
     @JvmField
@@ -98,6 +114,9 @@ public class VoiceState(
             com.moumantai.protocol.v1.VoiceStateValue.VOICE_STATE_VALUE_UNSPECIFIED) {
           size += VoiceStateValue.ADAPTER.encodedSizeWithTag(1, value.state)
         }
+        if (value.stamp != null) {
+          size += Stamp.ADAPTER.encodedSizeWithTag(100, value.stamp)
+        }
         return size
       }
 
@@ -106,11 +125,17 @@ public class VoiceState(
             com.moumantai.protocol.v1.VoiceStateValue.VOICE_STATE_VALUE_UNSPECIFIED) {
           VoiceStateValue.ADAPTER.encodeWithTag(writer, 1, value.state)
         }
+        if (value.stamp != null) {
+          Stamp.ADAPTER.encodeWithTag(writer, 100, value.stamp)
+        }
         writer.writeBytes(value.unknownFields)
       }
 
       override fun encode(writer: ReverseProtoWriter, `value`: VoiceState) {
         writer.writeBytes(value.unknownFields)
+        if (value.stamp != null) {
+          Stamp.ADAPTER.encodeWithTag(writer, 100, value.stamp)
+        }
         if (value.state !=
             com.moumantai.protocol.v1.VoiceStateValue.VOICE_STATE_VALUE_UNSPECIFIED) {
           VoiceStateValue.ADAPTER.encodeWithTag(writer, 1, value.state)
@@ -119,6 +144,7 @@ public class VoiceState(
 
       override fun decode(reader: ProtoReader): VoiceState {
         var state: VoiceStateValue = VoiceStateValue.VOICE_STATE_VALUE_UNSPECIFIED
+        var stamp: Stamp? = null
         val unknownFields = reader.forEachTag { tag ->
           when (tag) {
             1 -> try {
@@ -126,16 +152,19 @@ public class VoiceState(
             } catch (e: ProtoAdapter.EnumConstantNotFoundException) {
               reader.addUnknownField(tag, FieldEncoding.VARINT, e.value.toLong())
             }
+            100 -> stamp = Stamp.ADAPTER.decode(reader)
             else -> reader.readUnknownField(tag)
           }
         }
         return VoiceState(
           state = state,
+          stamp = stamp,
           unknownFields = unknownFields
         )
       }
 
       override fun redact(`value`: VoiceState): VoiceState = value.copy(
+        stamp = value.stamp?.let(Stamp.ADAPTER::redact),
         unknownFields = ByteString.EMPTY
       )
     }

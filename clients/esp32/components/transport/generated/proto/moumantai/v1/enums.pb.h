@@ -43,14 +43,17 @@ typedef enum _moumantai_v1_AppVariant {
     moumantai_v1_AppVariant_APP_VARIANT_DRAFT = 2
 } moumantai_v1_AppVariant;
 
-/* User-message lifecycle status. Only meaningful on user rows; assistant /
- system rows are always TURN_STATUS_COMPLETED. */
+/* Turn lifecycle. Carried per scope (`ChatSnapshot` / `ChatDelta`
+ `turn_status`) and per row (`ChatWindowEntry.status`, set only on a
+ UI-action row and on a user row whose turn did not succeed). */
 typedef enum _moumantai_v1_TurnStatus {
     moumantai_v1_TurnStatus_TURN_STATUS_UNSPECIFIED = 0,
+    /* Not emitted by this host. */
     moumantai_v1_TurnStatus_TURN_STATUS_PENDING = 1,
     moumantai_v1_TurnStatus_TURN_STATUS_RUNNING = 2,
     moumantai_v1_TurnStatus_TURN_STATUS_COMPLETED = 3,
     moumantai_v1_TurnStatus_TURN_STATUS_FAILED = 4,
+    /* Not emitted by this host. */
     moumantai_v1_TurnStatus_TURN_STATUS_TIMED_OUT = 5,
     moumantai_v1_TurnStatus_TURN_STATUS_ABORTED = 6
 } moumantai_v1_TurnStatus;
@@ -79,10 +82,13 @@ typedef enum _moumantai_v1_AudioFormat {
     moumantai_v1_AudioFormat_AUDIO_FORMAT_PCM16 = 1
 } moumantai_v1_AudioFormat;
 
-/* Defined protocol error codes. Every code has a matching close code in `CloseCode`. */
+/* Defined protocol error codes. UNKNOWN_SESSION through FRAME_TOO_LARGE mirror
+ a `CloseCode` of the same name; SESSION_BUSY and STALE_CONVERSATION have
+ none. A refusal with no specific code is UNSPECIFIED. */
 typedef enum _moumantai_v1_ProtocolErrorCode {
     moumantai_v1_ProtocolErrorCode_PROTOCOL_ERROR_CODE_UNSPECIFIED = 0,
-    /* Client sent a non-hello frame for a sessionId the server doesn't know. */
+    /* Client sent a non-hello frame for a sessionId the server doesn't know.
+ Not emitted by this host: every hello opens a fresh session. */
     moumantai_v1_ProtocolErrorCode_PROTOCOL_ERROR_CODE_UNKNOWN_SESSION = 1,
     /* A second socket tried to bind the same sessionId. */
     moumantai_v1_ProtocolErrorCode_PROTOCOL_ERROR_CODE_SESSION_IN_USE = 2,
@@ -90,7 +96,8 @@ typedef enum _moumantai_v1_ProtocolErrorCode {
     moumantai_v1_ProtocolErrorCode_PROTOCOL_ERROR_CODE_AUDIO_OVERFLOW = 3,
     /* Too many user turns / binary frames per unit time. */
     moumantai_v1_ProtocolErrorCode_PROTOCOL_ERROR_CODE_RATE_LIMITED = 4,
-    /* Server is currently processing the maximum queued turns for this session. */
+    /* Server is currently processing the maximum queued turns for this session.
+ Not emitted by this host. */
     moumantai_v1_ProtocolErrorCode_PROTOCOL_ERROR_CODE_SESSION_BUSY = 5,
     /* Frame size / component count exceeded server caps. */
     moumantai_v1_ProtocolErrorCode_PROTOCOL_ERROR_CODE_FRAME_TOO_LARGE = 6,
@@ -115,6 +122,23 @@ typedef enum _moumantai_v1_CloseCode {
  flag and the next reconnect succeeds. Not fatal: do not stop reconnecting. */
     moumantai_v1_CloseCode_CLOSE_CODE_PAIRING_REQUIRED = 4008
 } moumantai_v1_CloseCode;
+
+/* How one UI-action tap ended. Closed set: every value needs coordinated
+ client handling (a modal, a retry toast, a chat hand-off). */
+typedef enum _moumantai_v1_UiActionStatus {
+    moumantai_v1_UiActionStatus_UI_ACTION_STATUS_UNSPECIFIED = 0,
+    /* The tool ran and the face was refreshed. */
+    moumantai_v1_UiActionStatus_UI_ACTION_STATUS_OK = 1,
+    /* The tool needs values the tap did not carry; `UiActionResult.fields` and
+ `json_schema` describe them. Nothing ran, no tokens spent. */
+    moumantai_v1_UiActionStatus_UI_ACTION_STATUS_MISSING_INPUTS = 2,
+    /* The agent's queue could not absorb this tap. Retrying is safe. */
+    moumantai_v1_UiActionStatus_UI_ACTION_STATUS_BUSY = 3,
+    /* The tool ran and failed, or the tap named something that does not exist. */
+    moumantai_v1_UiActionStatus_UI_ACTION_STATUS_ERROR = 4,
+    /* The tap became a chat question; the answer arrives on the chat surface. */
+    moumantai_v1_UiActionStatus_UI_ACTION_STATUS_ESCALATED = 5
+} moumantai_v1_UiActionStatus;
 
 /* Body-slot layout for Scaffold. Framework-controlled (closed set).
  LIST: body is the platform-native lazy/scrollable container; each top-level
@@ -177,6 +201,10 @@ extern "C" {
 #define _moumantai_v1_CloseCode_MIN moumantai_v1_CloseCode_CLOSE_CODE_UNSPECIFIED
 #define _moumantai_v1_CloseCode_MAX moumantai_v1_CloseCode_CLOSE_CODE_PAIRING_REQUIRED
 #define _moumantai_v1_CloseCode_ARRAYSIZE ((moumantai_v1_CloseCode)(moumantai_v1_CloseCode_CLOSE_CODE_PAIRING_REQUIRED+1))
+
+#define _moumantai_v1_UiActionStatus_MIN moumantai_v1_UiActionStatus_UI_ACTION_STATUS_UNSPECIFIED
+#define _moumantai_v1_UiActionStatus_MAX moumantai_v1_UiActionStatus_UI_ACTION_STATUS_ESCALATED
+#define _moumantai_v1_UiActionStatus_ARRAYSIZE ((moumantai_v1_UiActionStatus)(moumantai_v1_UiActionStatus_UI_ACTION_STATUS_ESCALATED+1))
 
 #define _moumantai_v1_BodyKind_MIN moumantai_v1_BodyKind_BODY_KIND_UNSPECIFIED
 #define _moumantai_v1_BodyKind_MAX moumantai_v1_BodyKind_BODY_KIND_CANVAS

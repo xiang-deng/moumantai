@@ -1,0 +1,60 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: '3'
+vars:
+  WORKSPACE_ID: host
+  WORKSPACE_NAME: 'Moumantai host — DSH plugin planes, device server, CLI'
+  WORKSPACE_TYPE: host
+  LANG: typescript
+  ROOT_DIR: '{{.TASKFILE_DIR}}/..'
+tasks:
+  build:
+    desc: 'tsc -b + companion client bundle: emit lib/ for every host package, sdui-web, dsh-companion, and shared/protocol'
+    dir: '{{.ROOT_DIR}}'
+    cmds: [npm run build]
+  typecheck:
+    desc: 'Type-check host sources and packages/*/tests against the built declarations'
+    dir: '{{.ROOT_DIR}}'
+    cmds: [npm run typecheck]
+  test:
+    desc: 'Build, then run the host unit suite (vitest over packages/**/tests)'
+    dir: '{{.ROOT_DIR}}'
+    cmds: [npm run test:packages]
+  dev:
+    desc: 'Boot the host from built lib/ under plain Node (dsh --profile moumantai)'
+    dir: '{{.ROOT_DIR}}'
+    cmds:
+      - task: build
+      - node packages/cli/lib/bin.js start
+  composition:
+    desc: 'Three-leg composition gate: default, MOUMANTAI_DEV=1, and DSH Web companion (dsh-base + dsh-web-app + dsh-plugin + dsh-companion)'
+    dir: '{{.ROOT_DIR}}'
+    cmds: [npm run verify-dsh-composition]
+  install-check:
+    # Opt-in, not part of `test`: it packs every publishable package, installs
+    # the CLI from the tarballs with the pinned pnpm, runs `moumantai init
+    # --install`, boots the host and installs the fixture app — minutes, and
+    # it needs the npm registry for everything that is not `@moumantai/*`.
+    desc: 'Install gate: pack, pnpm-install the CLI, init --install, start, app install, every row ACTIVE — the path a user takes, under pnpm build policy'
+    dir: '{{.ROOT_DIR}}'
+    deps: [build]
+    cmds: ['npm run verify-install -- {{.CLI_ARGS}}']
+  wscat:
+    desc: 'Debug the protobuf wire codec against a running host (decodes every ServerMessage as JSON)'
+    dir: '{{.ROOT_DIR}}'
+    cmds: ['npx tsx scripts/wscat-protobuf.ts {{.CLI_ARGS}}']
+  boundaries:
+    desc: 'Package-boundary guard: no DSH imports in the mini-app plane, no agent plane in runtime'
+    dir: '{{.ROOT_DIR}}'
+    cmds: [npm run check-package-boundaries]
+  graph:
+    desc: 'Kernel/plugin bundle guard: required rows present, dsh-base never layered'
+    dir: '{{.ROOT_DIR}}'
+    cmds: [npm run verify-dsh-graph]
+  pack-check:
+    desc: 'Tarball gate: no src/tests/tsconfig/.tsbuildinfo, lib/ + LICENSE present, no stale output'
+    dir: '{{.ROOT_DIR}}'
+    cmds: [npm run check-pack-contents]
+  clean:
+    desc: 'Remove every lib/ build output and .tsbuildinfo'
+    dir: '{{.ROOT_DIR}}'
+    cmds: [npm run clean]

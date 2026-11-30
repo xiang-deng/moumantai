@@ -1,0 +1,20 @@
+menu "Moumantai Client"
+
+    config MMT_DEBUG_SCREENSHOT
+        bool "Enable LAN HTTP screenshot server (debug)"
+        default n
+        select LV_USE_SNAPSHOT
+        help
+            Starts a lightweight unauthenticated HTTP server on the LAN interface
+            serving GET /screenshot (24-bit BMP via LVGL lv_snapshot_take_to_draw_buf)
+            and GET /status (active apps JSON). Keep disabled for untrusted networks.
+
+    config MMT_DEBUG_SCREENSHOT_PORT
+        int "Debug screenshot HTTP port"
+        depends on MMT_DEBUG_SCREENSHOT
+        default 8080
+        range 1024 65535
+        help
+            TCP port for the debug screenshot HTTP server.
+
+endmenu

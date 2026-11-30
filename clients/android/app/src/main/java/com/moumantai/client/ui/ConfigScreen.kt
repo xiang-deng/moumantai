@@ -108,7 +108,7 @@ fun ConfigScreen(
                 color = MaterialTheme.colorScheme.tertiary,
             )
             Text(
-                text = "On the server run: task server:cli -- device approve $pairingCode",
+                text = "On the host run: moumantai device approve $pairingCode",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

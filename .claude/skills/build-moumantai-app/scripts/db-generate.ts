@@ -1,61 +1,22 @@
 #!/usr/bin/env node
 /**
- * Portable per-app drizzle-kit wrapper.
- *
- * Usage (from server/):
- *   npm run db:generate -- <app-id>
- *
- * Example:
- *   npm run db:generate -- diet-tracker
- *
- * Why this exists: server/drizzle.config.ts is hardcoded to
- * spend-tracker. Rather than fight the config, we call drizzle-kit with
- * explicit --schema / --out flags per app, and set NODE_PATH so it can
- * resolve `moumantai` and `drizzle-orm` inside the app's schema.ts.
- *
- * If no app-id is passed, falls back to drizzle.config.ts (spend-tracker).
+ * Retired. v1's per-app drizzle-kit wrapper (`cd server && npm run db:generate
+ * -- <app-id>`) worked around a `server/drizzle.config.ts` hardcoded to
+ * spend-tracker. There is no `server/` any more, and migration generation is a
+ * first-class CLI command that reads the app package's own config.
  */
 
-import { spawnSync } from 'child_process'
-import { existsSync } from 'fs'
-import { resolve } from 'path'
-
-const appId = process.argv[2]
-
-const env = { ...process.env, NODE_PATH: './node_modules' }
-
-let args: string[]
-if (appId) {
-  if (!/^[a-z][a-z0-9-]*$/.test(appId)) {
-    console.error(`error: app-id must match /^[a-z][a-z0-9-]*$/, got: "${appId}"`)
-    process.exit(2)
-  }
-  // We are running from server/, so '..' reaches the repo root.
-  const schemaPath = resolve(process.cwd(), '..', 'apps', appId, 'schema.ts')
-  if (!existsSync(schemaPath)) {
-    console.error(`error: ${schemaPath} not found. Did you scaffold the app?`)
-    process.exit(2)
-  }
-  args = [
-    'drizzle-kit',
-    'generate',
-    '--dialect',
-    'sqlite',
-    '--schema',
-    `../apps/${appId}/schema.ts`,
-    '--out',
-    `../apps/${appId}/drizzle`,
-  ]
-  console.log(`db-generate: targeting apps/${appId}/`)
-} else {
-  args = ['drizzle-kit', 'generate']
-  console.log('db-generate: no app-id provided, using drizzle.config.ts (spend-tracker)')
-}
-
-const result = spawnSync('npx', args, {
-  env,
-  stdio: 'inherit',
-  shell: process.platform === 'win32',
-})
-
-process.exit(result.status ?? 1)
+console.error(
+  [
+    'db-generate.ts is retired — v2 generates migrations through the CLI.',
+    '',
+    '  npx moumantai app migrate-gen apps/<app-id>      # from the repo root',
+    '  npm run migrate-gen                              # from inside the app package',
+    '',
+    "It needs no running host. The SQL lands in the app package's own drizzle/",
+    'directory and must be committed: the installer reads',
+    'drizzle/meta/_journal.json, so an app with no committed SQL boots with no',
+    'tables. Add --dry-run to see the plan without writing.',
+  ].join('\n'),
+)
+process.exit(2)

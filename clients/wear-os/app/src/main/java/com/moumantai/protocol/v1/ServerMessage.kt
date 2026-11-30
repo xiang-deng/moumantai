@@ -162,13 +162,38 @@ public class ServerMessage(
     schemaIndex = 15,
   )
   public val chat_todos_update: ChatTodosUpdate? = null,
+  @field:WireField(
+    tag = 17,
+    adapter = "com.moumantai.protocol.v1.ProjectionSnapshot#ADAPTER",
+    jsonName = "projectionSnapshot",
+    oneofName = "payload",
+    schemaIndex = 16,
+  )
+  public val projection_snapshot: ProjectionSnapshot? = null,
+  @field:WireField(
+    tag = 18,
+    adapter = "com.moumantai.protocol.v1.ProjectionDelta#ADAPTER",
+    jsonName = "projectionDelta",
+    oneofName = "payload",
+    schemaIndex = 17,
+  )
+  public val projection_delta: ProjectionDelta? = null,
+  @field:WireField(
+    tag = 19,
+    adapter = "com.moumantai.protocol.v1.UiActionResult#ADAPTER",
+    jsonName = "uiActionResult",
+    oneofName = "payload",
+    schemaIndex = 18,
+  )
+  public val ui_action_result: UiActionResult? = null,
   unknownFields: ByteString = ByteString.EMPTY,
 ) : AndroidMessage<ServerMessage, Nothing>(ADAPTER, unknownFields) {
   init {
     require(countNonNull(hello_ok, chat, chat_window, chat_update, reset_notice, voice_state,
         app_list, face_list, face_update, navigate, error, ui_action_escalated, chat_history,
-        draft_state_changed, draft_action_result, chat_todos_update) <= 1) {
-      "At most one of hello_ok, chat, chat_window, chat_update, reset_notice, voice_state, app_list, face_list, face_update, navigate, error, ui_action_escalated, chat_history, draft_state_changed, draft_action_result, chat_todos_update may be non-null"
+        draft_state_changed, draft_action_result, chat_todos_update, projection_snapshot,
+        projection_delta, ui_action_result) <= 1) {
+      "At most one of hello_ok, chat, chat_window, chat_update, reset_notice, voice_state, app_list, face_list, face_update, navigate, error, ui_action_escalated, chat_history, draft_state_changed, draft_action_result, chat_todos_update, projection_snapshot, projection_delta, ui_action_result may be non-null"
     }
   }
 
@@ -199,6 +224,9 @@ public class ServerMessage(
     if (draft_state_changed != other.draft_state_changed) return false
     if (draft_action_result != other.draft_action_result) return false
     if (chat_todos_update != other.chat_todos_update) return false
+    if (projection_snapshot != other.projection_snapshot) return false
+    if (projection_delta != other.projection_delta) return false
+    if (ui_action_result != other.ui_action_result) return false
     return true
   }
 
@@ -222,6 +250,9 @@ public class ServerMessage(
       result = result * 37 + (draft_state_changed?.hashCode() ?: 0)
       result = result * 37 + (draft_action_result?.hashCode() ?: 0)
       result = result * 37 + (chat_todos_update?.hashCode() ?: 0)
+      result = result * 37 + (projection_snapshot?.hashCode() ?: 0)
+      result = result * 37 + (projection_delta?.hashCode() ?: 0)
+      result = result * 37 + (ui_action_result?.hashCode() ?: 0)
       super.hashCode = result
     }
     return result
@@ -245,6 +276,9 @@ public class ServerMessage(
     if (draft_state_changed != null) result += """draft_state_changed=$draft_state_changed"""
     if (draft_action_result != null) result += """draft_action_result=$draft_action_result"""
     if (chat_todos_update != null) result += """chat_todos_update=$chat_todos_update"""
+    if (projection_snapshot != null) result += """projection_snapshot=$projection_snapshot"""
+    if (projection_delta != null) result += """projection_delta=$projection_delta"""
+    if (ui_action_result != null) result += """ui_action_result=$ui_action_result"""
     return result.joinToString(prefix = "ServerMessage{", separator = ", ", postfix = "}")
   }
 
@@ -265,10 +299,14 @@ public class ServerMessage(
     draft_state_changed: DraftStateChanged? = this.draft_state_changed,
     draft_action_result: DraftActionResult? = this.draft_action_result,
     chat_todos_update: ChatTodosUpdate? = this.chat_todos_update,
+    projection_snapshot: ProjectionSnapshot? = this.projection_snapshot,
+    projection_delta: ProjectionDelta? = this.projection_delta,
+    ui_action_result: UiActionResult? = this.ui_action_result,
     unknownFields: ByteString = this.unknownFields,
   ): ServerMessage = ServerMessage(hello_ok, chat, chat_window, chat_update, reset_notice,
       voice_state, app_list, face_list, face_update, navigate, error, ui_action_escalated,
-      chat_history, draft_state_changed, draft_action_result, chat_todos_update, unknownFields)
+      chat_history, draft_state_changed, draft_action_result, chat_todos_update,
+      projection_snapshot, projection_delta, ui_action_result, unknownFields)
 
   public companion object {
     @JvmField
@@ -298,6 +336,9 @@ public class ServerMessage(
         size += DraftStateChanged.ADAPTER.encodedSizeWithTag(14, value.draft_state_changed)
         size += DraftActionResult.ADAPTER.encodedSizeWithTag(15, value.draft_action_result)
         size += ChatTodosUpdate.ADAPTER.encodedSizeWithTag(16, value.chat_todos_update)
+        size += ProjectionSnapshot.ADAPTER.encodedSizeWithTag(17, value.projection_snapshot)
+        size += ProjectionDelta.ADAPTER.encodedSizeWithTag(18, value.projection_delta)
+        size += UiActionResult.ADAPTER.encodedSizeWithTag(19, value.ui_action_result)
         return size
       }
 
@@ -318,11 +359,17 @@ public class ServerMessage(
         DraftStateChanged.ADAPTER.encodeWithTag(writer, 14, value.draft_state_changed)
         DraftActionResult.ADAPTER.encodeWithTag(writer, 15, value.draft_action_result)
         ChatTodosUpdate.ADAPTER.encodeWithTag(writer, 16, value.chat_todos_update)
+        ProjectionSnapshot.ADAPTER.encodeWithTag(writer, 17, value.projection_snapshot)
+        ProjectionDelta.ADAPTER.encodeWithTag(writer, 18, value.projection_delta)
+        UiActionResult.ADAPTER.encodeWithTag(writer, 19, value.ui_action_result)
         writer.writeBytes(value.unknownFields)
       }
 
       override fun encode(writer: ReverseProtoWriter, `value`: ServerMessage) {
         writer.writeBytes(value.unknownFields)
+        UiActionResult.ADAPTER.encodeWithTag(writer, 19, value.ui_action_result)
+        ProjectionDelta.ADAPTER.encodeWithTag(writer, 18, value.projection_delta)
+        ProjectionSnapshot.ADAPTER.encodeWithTag(writer, 17, value.projection_snapshot)
         ChatTodosUpdate.ADAPTER.encodeWithTag(writer, 16, value.chat_todos_update)
         DraftActionResult.ADAPTER.encodeWithTag(writer, 15, value.draft_action_result)
         DraftStateChanged.ADAPTER.encodeWithTag(writer, 14, value.draft_state_changed)
@@ -358,6 +405,9 @@ public class ServerMessage(
         var draft_state_changed: DraftStateChanged? = null
         var draft_action_result: DraftActionResult? = null
         var chat_todos_update: ChatTodosUpdate? = null
+        var projection_snapshot: ProjectionSnapshot? = null
+        var projection_delta: ProjectionDelta? = null
+        var ui_action_result: UiActionResult? = null
         val unknownFields = reader.forEachTag { tag ->
           when (tag) {
             1 -> hello_ok = ServerHello.ADAPTER.decode(reader)
@@ -376,6 +426,9 @@ public class ServerMessage(
             14 -> draft_state_changed = DraftStateChanged.ADAPTER.decode(reader)
             15 -> draft_action_result = DraftActionResult.ADAPTER.decode(reader)
             16 -> chat_todos_update = ChatTodosUpdate.ADAPTER.decode(reader)
+            17 -> projection_snapshot = ProjectionSnapshot.ADAPTER.decode(reader)
+            18 -> projection_delta = ProjectionDelta.ADAPTER.decode(reader)
+            19 -> ui_action_result = UiActionResult.ADAPTER.decode(reader)
             else -> reader.readUnknownField(tag)
           }
         }
@@ -396,6 +449,9 @@ public class ServerMessage(
           draft_state_changed = draft_state_changed,
           draft_action_result = draft_action_result,
           chat_todos_update = chat_todos_update,
+          projection_snapshot = projection_snapshot,
+          projection_delta = projection_delta,
+          ui_action_result = ui_action_result,
           unknownFields = unknownFields
         )
       }
@@ -417,6 +473,9 @@ public class ServerMessage(
         draft_state_changed = value.draft_state_changed?.let(DraftStateChanged.ADAPTER::redact),
         draft_action_result = value.draft_action_result?.let(DraftActionResult.ADAPTER::redact),
         chat_todos_update = value.chat_todos_update?.let(ChatTodosUpdate.ADAPTER::redact),
+        projection_snapshot = value.projection_snapshot?.let(ProjectionSnapshot.ADAPTER::redact),
+        projection_delta = value.projection_delta?.let(ProjectionDelta.ADAPTER::redact),
+        ui_action_result = value.ui_action_result?.let(UiActionResult.ADAPTER::redact),
         unknownFields = ByteString.EMPTY
       )
     }

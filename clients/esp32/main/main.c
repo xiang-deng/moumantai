@@ -22,6 +22,7 @@
 #include "status_indicator.h"
 #include "chat.h"
 #include "config_store.h"
+#include "debug_screenshot.h"
 
 static const char *TAG = "main";
 
@@ -130,6 +131,9 @@ void app_main(void) {
 
     /* Soak diagnostics — see heap_diag_cb. */
     heap_diag_start();
+
+    /* Opt-in LAN debug screenshot server (CONFIG_MMT_DEBUG_SCREENSHOT). */
+    debug_screenshot_init();
 
     /* ── 4. Load saved credentials (empty on first boot). ── */
     char ssid[CFG_MAX_SSID];

@@ -1,0 +1,22 @@
+{
+  // Solution file: `tsc -b` from the repo root builds every host project in
+  // dependency order. Sources only — tests live in tsconfig.tests.json.
+  "files": [],
+  "references": [
+    { "path": "./shared/protocol" },
+    { "path": "./packages/sdui-web" },
+    { "path": "./packages/app-sdk" },
+    { "path": "./packages/app-tools" },
+    { "path": "./packages/runtime" },
+    { "path": "./packages/dsh" },
+    { "path": "./packages/device-server" },
+    { "path": "./packages/drafts" },
+    { "path": "./packages/dsh-kernel" },
+    { "path": "./packages/dsh-plugin" },
+    { "path": "./packages/dsh-companion" },
+    { "path": "./packages/cli" },
+    { "path": "./packages/dsh-test-llm" },
+    { "path": "./packages/test-support" },
+    { "path": "./packages/voice" }
+  ]
+}

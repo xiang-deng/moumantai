@@ -67,7 +67,7 @@ fun ScaffoldRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val bodyId = c.body
     val topBarId = c.top_bar
@@ -88,7 +88,7 @@ fun ScaffoldRenderer(
                 ScreenScaffold(
                     scrollState = rememberTransformingLazyColumnState(),
                     edgeButton = {
-                        ScaffoldFabEdgeButton(fabComponent, data, itemScope, dispatch)
+                        ScaffoldFabEdgeButton(fabId, fabComponent, data, itemScope, dispatch)
                     },
                     modifier = Modifier.fillMaxSize(),
                 ) { contentPadding ->
@@ -154,7 +154,7 @@ fun ScaffoldRenderer(
                 ScreenScaffold(
                     scrollState = listState,
                     edgeButton = {
-                        ScaffoldFabEdgeButton(fabComponent, data, itemScope, dispatch)
+                        ScaffoldFabEdgeButton(fabId, fabComponent, data, itemScope, dispatch)
                     },
                     modifier = Modifier.fillMaxSize(),
                 ) { contentPadding ->
@@ -195,7 +195,7 @@ private fun CanvasBody(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
     contentPadding: androidx.compose.foundation.layout.PaddingValues,
 ) {
     val dims = LocalDimensions.current
@@ -234,7 +234,7 @@ private fun ListBody(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
     contentPadding: androidx.compose.foundation.layout.PaddingValues,
     bodyHorizontalAlignment: Alignment.Horizontal = Alignment.Start,
 ) {
@@ -300,16 +300,17 @@ private fun ListBody(
  */
 @Composable
 private fun ScaffoldFabEdgeButton(
+    componentId: String,
     fab: com.moumantai.protocol.v1.FabComponent,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val iconName = resolveDynamic(fab.icon, data, itemScope)
     val label = resolveDynamic(fab.label, data, itemScope)
     val dims = LocalDimensions.current
     EdgeButton(
-        onClick = { dispatch(fab.action, itemScope) },
+        onClick = { dispatch(componentId, fab.action, itemScope) },
         buttonSize = EdgeButtonSize.Medium,
     ) {
         if (iconName != null) {
@@ -346,7 +347,7 @@ fun TopBarRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val title = resolveDynamic(c.title, data, itemScope) ?: ""
     val actionIds = c.actions
@@ -401,7 +402,7 @@ fun TopBarRenderer(
 
 @Composable
 fun ListItemRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: ListItemComponent,
     parent: RenderParent,
     @Suppress("UNUSED_PARAMETER") components: Map<String, ComponentDef>,
@@ -409,7 +410,7 @@ fun ListItemRenderer(
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     itemScope: Map<String, Any?>?,
     @Suppress("UNUSED_PARAMETER") itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val headline = resolveDynamic(c.headline, data, itemScope) ?: ""
     val supporting = resolveDynamic(c.supporting, data, itemScope)
@@ -417,7 +418,7 @@ fun ListItemRenderer(
     val iconSize = LocalDimensions.current.iconSize
 
     FilledTonalButton(
-        onClick = { dispatch(c.action, itemScope) },
+        onClick = { dispatch(componentId, c.action, itemScope) },
         modifier = resolveModifierWithSize(c.modifier, data, itemScope, parent, "ListItem", null),
         label = {
             Text(
@@ -463,20 +464,20 @@ fun ListItemRenderer(
 
 @Composable
 fun ChipRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: ChipComponent,
     parent: RenderParent,
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val label = resolveDynamic(c.label, data, itemScope) ?: ""
     val selected = resolveDynamic(c.selected, data, itemScope)
     val iconName = resolveDynamic(c.icon, data, itemScope)
     val iconSize = LocalDimensions.current.iconSize
 
-    val onClick: () -> Unit = { dispatch(c.action, itemScope) }
+    val onClick: () -> Unit = { dispatch(componentId, c.action, itemScope) }
     // Presence of a `selected:` binding implies bistate (filter chip).
     val isFilter = c.selected != null
 
@@ -526,20 +527,20 @@ fun ChipRenderer(
 
 @Composable
 fun SwitchRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: SwitchComponent,
     parent: RenderParent,
     @Suppress("UNUSED_PARAMETER") surfaceId: String,
     data: Map<String, Any?>,
     itemScope: Map<String, Any?>?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val label = resolveDynamic(c.label, data, itemScope) ?: ""
     val checked = resolveDynamic(c.checked, data, itemScope)
 
     SwitchButton(
         checked = checked,
-        onCheckedChange = { dispatch(c.action, itemScope) },
+        onCheckedChange = { dispatch(componentId, c.action, itemScope) },
         modifier = resolveModifierWithSize(c.modifier, data, itemScope, parent, "Switch", null),
         label = {
             Text(

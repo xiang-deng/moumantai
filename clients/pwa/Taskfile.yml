@@ -50,3 +50,12 @@ tasks:
   test-watch:
     desc: 'Vitest watch mode'
     cmds: ["npm run 'test:watch'"]
+  e2e:
+    # The suite needs a built host and a `with_server.py` run, both of which
+    # live at the repository root; this is the discoverable alias for it.
+    # Pass Playwright flags through: `task pwa:e2e -- --headed --grep tap`.
+    desc: 'Playwright E2E against the real host (alias for the root `e2e` task)'
+    cmds: [{ task: ':e2e', vars: { CLI_ARGS: '{{.CLI_ARGS}}' } }]
+  e2e:report:
+    desc: 'Open the last Playwright HTML report'
+    cmds: [npx playwright show-report]

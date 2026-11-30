@@ -14,6 +14,19 @@ import type {
 import { AppVariant } from '@moumantai/protocol/generated/moumantai/v1'
 import { setAtPointer } from '../data-model'
 
+/**
+ * Whether this client sees `draft`'s preview: it opted in, AND the host has a
+ * preview to show. The host serves a draft only while it is `previewable` and
+ * falls back to the live app otherwise, so an opt-in alone would claim a
+ * preview the user is not looking at.
+ */
+export function isPreviewing(
+  previewingDraft: ReadonlySet<string>,
+  draft: DraftSummary | undefined,
+): boolean {
+  return !!draft && draft.previewable && previewingDraft.has(draft.draftId)
+}
+
 // ---------------------------------------------------------------------------
 // localStorage helpers for previewingDraft persistence
 // ---------------------------------------------------------------------------
@@ -97,7 +110,10 @@ interface AppStoreState {
    */
   previewingDraft: Set<string>
 
-  /** Latest summaries for known drafts, keyed by draftId. */
+  /**
+   * Latest summaries for known drafts, keyed by draftId — emptied on every
+   * `helloOk` and rebuilt from the host's replay (see `clearDrafts`).
+   */
   drafts: Map<string, DraftSummary>
 
   // Actions
@@ -145,6 +161,14 @@ interface AppStoreState {
    * discarded.
    */
   removeDraft: (draftId: string) => void
+
+  /**
+   * Forget every draft summary; opt-ins and dev threads stay. Called on
+   * `helloOk`: the host follows it with one frame per draft it holds, so that
+   * replay is the list, and a draft promoted or discarded while this client
+   * was away does not come back.
+   */
+  clearDrafts: () => void
 
   getActiveAppId: () => string | undefined
   getActiveFaceId: (appId: string) => string | undefined
@@ -393,6 +417,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       }
       return { drafts: nextDrafts }
     }),
+
+  clearDrafts: () => set({ drafts: new Map() }),
 
   getActiveAppId: () => {
     const state = get()

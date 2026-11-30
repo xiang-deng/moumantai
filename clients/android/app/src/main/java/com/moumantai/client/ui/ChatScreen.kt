@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.moumantai.client.Features
 import com.moumantai.client.theme.LocalDimensions
 import com.moumantai.protocol.v1.ChatMessage
 import com.moumantai.protocol.v1.ChatRole
@@ -645,19 +646,22 @@ private fun ActionBar(
                 .padding(horizontal = dims.spacingM),
             contentAlignment = Alignment.Center,
         ) {
-            // Camera — left
-            IconButton(
-                onClick = onCameraTap,
-                modifier = Modifier
-                    .size(40.dp)
-                    .align(Alignment.CenterStart),
-            ) {
-                Icon(
-                    Icons.Filled.CameraAlt,
-                    contentDescription = "Camera",
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                )
+            // Camera — left. Gated on FEATURE_ATTACHMENTS (on since T7.8, when the
+            // host began routing ChatInput.image_data to the agent).
+            if (Features.FEATURE_ATTACHMENTS) {
+                IconButton(
+                    onClick = onCameraTap,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .align(Alignment.CenterStart),
+                ) {
+                    Icon(
+                        Icons.Filled.CameraAlt,
+                        contentDescription = "Camera",
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    )
+                }
             }
 
             // Mic — centered
@@ -811,20 +815,24 @@ private fun ComposeView(
                 )
             }
 
-            // Disabled during voice — a sibling-initiated session could arrive mid-compose.
-            IconButton(
-                onClick = onCameraTap,
-                enabled = cameraEnabled,
-                modifier = Modifier.size(40.dp),
-            ) {
-                Icon(
-                    Icons.Filled.CameraAlt,
-                    contentDescription = "Camera",
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                        alpha = if (cameraEnabled) 0.6f else 0.3f,
-                    ),
-                )
+            // Disabled during voice — a sibling-initiated session could arrive
+            // mid-compose. Gated on FEATURE_ATTACHMENTS (on since T7.8, when the
+            // host began routing ChatInput.image_data to the agent).
+            if (Features.FEATURE_ATTACHMENTS) {
+                IconButton(
+                    onClick = onCameraTap,
+                    enabled = cameraEnabled,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.CameraAlt,
+                        contentDescription = "Camera",
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                            alpha = if (cameraEnabled) 0.6f else 0.3f,
+                        ),
+                    )
+                }
             }
 
             FilledTonalButton(

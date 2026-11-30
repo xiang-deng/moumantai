@@ -37,7 +37,10 @@ import okio.ByteString
  * ---------------------------------------------------------------------------
  * Server → client chat
  * ---------------------------------------------------------------------------
- * A chat message delivered from the server (user echo or assistant reply).
+ * LEGACY — no longer sent. v1's per-row chat frame: a v2 host projects chat
+ * as `ProjectionSnapshot` / `ProjectionDelta` carrying `ChatSnapshot` /
+ * `ChatDelta`, and clients ignore a `ServerMessage.chat` frame. The message and
+ * its tag stay (additive-only) so an older peer still parses.
  */
 public class ChatMessage(
   /**

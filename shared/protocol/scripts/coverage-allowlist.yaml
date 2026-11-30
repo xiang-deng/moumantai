@@ -12,7 +12,15 @@
 #
 # Renderer keys: phone, wear, pwa, esp32.
 
-phone: {}
+phone:
+  # Same M3 styling gap Wear has: ChipRenderer resolves its colours from the
+  # catalog default and never reads `c.tone`. The field decodes; nothing
+  # selects on it.
+  ChipComponent: [tone]
+  # FabRenderer honours `c.action` and the modifier, but not the
+  # 'small' | 'regular' | 'extended' size token — the FAB is laid out from the
+  # catalog entry, and an extended FAB is driven by label presence instead.
+  FabComponent: [size]
 
 wear:
   # Wear chrome uses M3 AppScaffold (TimeText curved top, ScrollIndicator
@@ -26,20 +34,93 @@ wear:
   # Wear's small canvas can't fit a tab strip; Tabs renderer shows only the
   # currently-selected tab_content (selected drives content swap via
   # action+selected binding). tab_labels would never have room.
-  TabsComponent: [tab_labels]
+  # Wear's TabsRenderer renders ONLY the selected tab's content — there is no
+  # tab bar on a watch face, so neither the labels nor the tap `action` have a
+  # control to attach to. Selection changes arrive from the agent instead.
+  TabsComponent: [tab_labels, action]
   # Wear's M3 FilledTonalButton list-item idiom exposes label /
   # secondaryLabel / icon slots; there is no trailing-content slot. Inline
   # controls (Switch as ListItem trailing) are not supported in the watch
   # list idiom. Authors should use a Row containing both for that pattern.
   ListItemComponent: [trailing_content]
+  # KNOWN GAP: `tone` is resolved for Button and Card in WearPrimitives.kt
+  # (resolveButton / resolveCard) but WearComposites' Chip renderer never
+  # reads it, so a toned chip renders at the catalog default on the watch.
+  ChipComponent: [tone]
+  # KNOWN GAP, not a platform limitation: WearPrimitives' Column/Row do not
+  # forward a child's `Modifier.weight` the way phone's Layout.kt does (wrap
+  # each weighted child in a `Box(Modifier.weight(w), propagateMinConstraints
+  # = true)` inside the Compose scope). Landing it also needs a FILE_ALLOWLIST
+  # entry for WearPrimitives.kt in `scripts/lint-layout.py`, mirroring the
+  # existing Android `renderers/Layout.kt` entry — that file is outside this
+  # lane's ownership, so the fix is deliberately left un-applied rather than
+  # half-applied. Until then a `weight:` modifier is silently ignored on the
+  # watch.
+  Modifier: [weight]
 
-pwa: {}
+pwa:
+  # KNOWN GAP: `feedback.tsx`'s modal wires onClick only for backdrop dismiss
+  # and a stopPropagation guard; `def.action` is not yet wired in the web
+  # renderer (not a platform limitation).
+  ModalComponent: [action]
 
 esp32:
-  # ESP32 panel chrome doesn't have a top-bar nav action. The face's chrome
-  # is the LVGL screen border; nav happens via rotary or face switch.
-  TopBarComponent: [navigation_action]
   # ESP32 deliberately skips Image components — render_image draws a hidden
-  # 0x0 widget (see clients/esp32/spec.md), so there is no rendered surface
-  # for the `alt` text to attach to.
-  ImageComponent: [alt]
+  # 0x0 widget (see clients/esp32/spec.md), so there is nothing for the source
+  # URL, the object-fit or the alt text to attach to. There is no HTTP image
+  # fetcher or decoder in the firmware.
+  ImageComponent: [src, fit, alt]
+  # One font family / one weight is compiled into the firmware (apply_typo
+  # binds the single unified Material face), so font_weight has nothing to
+  # select. Adding a bold face costs flash for a whole glyph set.
+  TextComponent: [font_weight]
+  # M5c single-style decision: the generated C catalog resolver takes a
+  # `<kind>-<accent>` variant string, and the emphasis+tone -> variant mapping
+  # is only generated for TS/Kotlin. The panel therefore renders Button / Card
+  # / Chip at the catalog default. The fields DO decode since the
+  # nanopb.options bounds were added — a future ESP32 renderer can read them
+  # without a proto or options change.
+  ButtonComponent: [emphasis, tone]
+  # `render_chip` draws a text-only chip; the leading `icon` slot is not drawn.
+  ChipComponent: [tone, icon]
+  # KNOWN GAPS, all the same shape: these four components decode an `action`
+  # but wire no LVGL event. Every `wire_action(...)` call in the firmware is in
+  # `interactive.c`; `render_icon` (atoms.c), `render_card` (layout.c),
+  # `render_modal` and the list-item renderer (data.c) call none, and data.c
+  # registers no `lv_obj_add_event_cb` at all. Wiring them is a Stage-7 ESP32
+  # item, deliberately not done here: this lane fixes the gate.
+  #
+  # IconComponent was surfaced only once variant ownership stopped being
+  # inferred from a bare member access: `interactive.c`'s `actx->action` used
+  # to mark this covered, exactly as it did for the three below.
+  IconComponent: [action]
+  CardComponent: [emphasis, tone, action]
+  ListItemComponent: [action]
+  ModalComponent: [action]
+  # `render_fab` honours `label`, `icon`, `modifier.width` and `action`, but
+  # never reads `c->size` — geometry comes from the catalog default
+  # (`apply_resolved_size(..., "Fab", NULL, ...)`) plus fixed padding. The
+  # extended-vs-compact distinction the panel DOES make is driven by whether a
+  # label is present, so the 'small' | 'regular' | 'extended' token selects
+  # nothing. Surfaced by the same ownership fix as IconComponent above.
+  FabComponent: [size]
+  # One lv_keyboard layout (Material-Symbols remapped) is compiled; there are
+  # no numeric / email / URL keyboard variants to switch to. The `label` is
+  # likewise not drawn — the panel renders a bare lv_textarea, the same
+  # bare-control decision `render_switch` documents in its own comment.
+  TextFieldComponent: [keyboard_type, label]
+  # DateTimeInput renders as a plain lv_textarea — there is no date/time picker
+  # widget on the panel, so `mode` (date | time | datetime) selects nothing.
+  DateTimeInputComponent: [mode]
+  # Bare controls: the panel draws the control itself and leaves the caption to
+  # the surrounding face. `render_switch` states the rule in its own comment
+  # ("Switch renders as a bare toggle (wrap). Compose wraps it in a
+  # label-row"); Slider follows it.
+  SwitchComponent: [label]
+  SliderComponent: [label]
+  # `render_tabs` draws the selected tab's content and no tab bar, so there is
+  # no control to carry the tap `action` — the Wear situation exactly.
+  TabsComponent: [action]
+  # The ring is drawn at the catalog size; the component's own `size` token is
+  # not consulted.
+  ProgressRingComponent: [size]

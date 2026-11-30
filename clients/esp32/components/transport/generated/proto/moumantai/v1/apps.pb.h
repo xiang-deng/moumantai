@@ -8,6 +8,7 @@
 #include "google/protobuf/struct.pb.h"
 #include "moumantai/v1/components.pb.h"
 #include "moumantai/v1/enums.pb.h"
+#include "moumantai/v1/stamp.pb.h"
 
 #if PB_PROTO_HEADER_VERSION != 40
 #error Regenerate this file with the current version of nanopb generator.
@@ -24,9 +25,10 @@ typedef struct _moumantai_v1_AppInfo {
     char icon[64];
     /* Pager position (0-indexed). */
     int32_t position;
-    /* Optional M3 brand seed (hex color, e.g. "#4CAF50"). PWA + Android derive
- a full tonal scheme from this and apply it when the app is foregrounded.
- Wear-OS and ESP32 intentionally ignore this field. */
+    /* Optional M3 brand seed (hex color, e.g. "#4CAF50"). The PWA derives a full
+ tonal scheme from this and applies it when the app is foregrounded.
+ Android, Wear-OS and ESP32 ignore the field: Android has never read it
+ (this comment used to claim it did), and the other two are deliberate. */
     pb_callback_t theme_seed;
     /* Live vs. draft variant. Unset == LIVE. DRAFT entries are appended only for
  dev clients previewing a new-app draft (edit drafts reuse the live entry). */
@@ -44,6 +46,8 @@ typedef struct _moumantai_v1_AppInfo {
 typedef struct _moumantai_v1_AppListMsg {
     pb_size_t apps_count;
     moumantai_v1_AppInfo apps[16];
+    bool has_stamp;
+    moumantai_v1_Stamp stamp;
 } moumantai_v1_AppListMsg;
 
 /* Describes a face within an app for the vertical pager. */
@@ -83,6 +87,8 @@ typedef struct _moumantai_v1_FaceUpdateMsg {
  clients previewing this app's draft (per-client broadcast routing). */
     bool has_variant;
     moumantai_v1_AppVariant variant;
+    bool has_stamp;
+    moumantai_v1_Stamp stamp;
 } moumantai_v1_FaceUpdateMsg;
 
 /* Server instructs client to navigate to an app (and optionally a face). */
@@ -92,7 +98,7 @@ typedef struct _moumantai_v1_NavigateMsg {
     /* Optional target face id within the app. */
     bool has_face_id;
     char face_id[64];
-    /* Monotonic server seq (durable). */
+    /* Not set by this host (v1's durable seq); a client must not depend on it. */
     bool has_seq;
     int64_t seq;
 } moumantai_v1_NavigateMsg;
@@ -103,6 +109,14 @@ typedef struct _moumantai_v1_NavigateMsg {
 typedef struct _moumantai_v1_ViewingMsg {
     /* 'home' or 'app:<app_id>'. */
     char scope[64];
+    /* The face inside `scope` the device is showing. Absent == the whole scope
+ (a client that does not track faces, or a scope with a single face). */
+    bool has_face_id;
+    char face_id[64];
+    /* View-state the device is showing `face_id` with — the same bag the
+ synthesized `view_<faceId>` tool writes. Absent == the face's defaults. */
+    bool has_params;
+    google_protobuf_Struct params;
 } moumantai_v1_ViewingMsg;
 
 /* Server hint to the originating client that a UI tap escalated to a chat
@@ -121,20 +135,20 @@ extern "C" {
 
 /* Initializer values for message structs */
 #define moumantai_v1_AppInfo_init_default        {"", "", "", 0, {{NULL}, NULL}, false, _moumantai_v1_AppVariant_MIN, {{NULL}, NULL}, false, 0}
-#define moumantai_v1_AppListMsg_init_default     {0, {moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default}}
+#define moumantai_v1_AppListMsg_init_default     {0, {moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default, moumantai_v1_AppInfo_init_default}, false, moumantai_v1_Stamp_init_default}
 #define moumantai_v1_FaceInfo_init_default       {"", "", 0}
 #define moumantai_v1_FaceListMsg_init_default    {"", 0, {moumantai_v1_FaceInfo_init_default, moumantai_v1_FaceInfo_init_default, moumantai_v1_FaceInfo_init_default, moumantai_v1_FaceInfo_init_default, moumantai_v1_FaceInfo_init_default, moumantai_v1_FaceInfo_init_default, moumantai_v1_FaceInfo_init_default, moumantai_v1_FaceInfo_init_default, moumantai_v1_FaceInfo_init_default, moumantai_v1_FaceInfo_init_default, moumantai_v1_FaceInfo_init_default, moumantai_v1_FaceInfo_init_default, moumantai_v1_FaceInfo_init_default, moumantai_v1_FaceInfo_init_default, moumantai_v1_FaceInfo_init_default, moumantai_v1_FaceInfo_init_default}}
-#define moumantai_v1_FaceUpdateMsg_init_default  {"", "", "", {{NULL}, NULL}, false, google_protobuf_Struct_init_default, false, _moumantai_v1_AppVariant_MIN}
+#define moumantai_v1_FaceUpdateMsg_init_default  {"", "", "", {{NULL}, NULL}, false, google_protobuf_Struct_init_default, false, _moumantai_v1_AppVariant_MIN, false, moumantai_v1_Stamp_init_default}
 #define moumantai_v1_NavigateMsg_init_default    {"", false, "", false, 0}
-#define moumantai_v1_ViewingMsg_init_default     {""}
+#define moumantai_v1_ViewingMsg_init_default     {"", false, "", false, google_protobuf_Struct_init_default}
 #define moumantai_v1_UiActionEscalated_init_default {""}
 #define moumantai_v1_AppInfo_init_zero           {"", "", "", 0, {{NULL}, NULL}, false, _moumantai_v1_AppVariant_MIN, {{NULL}, NULL}, false, 0}
-#define moumantai_v1_AppListMsg_init_zero        {0, {moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero}}
+#define moumantai_v1_AppListMsg_init_zero        {0, {moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero, moumantai_v1_AppInfo_init_zero}, false, moumantai_v1_Stamp_init_zero}
 #define moumantai_v1_FaceInfo_init_zero          {"", "", 0}
 #define moumantai_v1_FaceListMsg_init_zero       {"", 0, {moumantai_v1_FaceInfo_init_zero, moumantai_v1_FaceInfo_init_zero, moumantai_v1_FaceInfo_init_zero, moumantai_v1_FaceInfo_init_zero, moumantai_v1_FaceInfo_init_zero, moumantai_v1_FaceInfo_init_zero, moumantai_v1_FaceInfo_init_zero, moumantai_v1_FaceInfo_init_zero, moumantai_v1_FaceInfo_init_zero, moumantai_v1_FaceInfo_init_zero, moumantai_v1_FaceInfo_init_zero, moumantai_v1_FaceInfo_init_zero, moumantai_v1_FaceInfo_init_zero, moumantai_v1_FaceInfo_init_zero, moumantai_v1_FaceInfo_init_zero, moumantai_v1_FaceInfo_init_zero}}
-#define moumantai_v1_FaceUpdateMsg_init_zero     {"", "", "", {{NULL}, NULL}, false, google_protobuf_Struct_init_zero, false, _moumantai_v1_AppVariant_MIN}
+#define moumantai_v1_FaceUpdateMsg_init_zero     {"", "", "", {{NULL}, NULL}, false, google_protobuf_Struct_init_zero, false, _moumantai_v1_AppVariant_MIN, false, moumantai_v1_Stamp_init_zero}
 #define moumantai_v1_NavigateMsg_init_zero       {"", false, "", false, 0}
-#define moumantai_v1_ViewingMsg_init_zero        {""}
+#define moumantai_v1_ViewingMsg_init_zero        {"", false, "", false, google_protobuf_Struct_init_zero}
 #define moumantai_v1_UiActionEscalated_init_zero {""}
 
 /* Field tags (for use in manual encoding/decoding) */
@@ -147,6 +161,7 @@ extern "C" {
 #define moumantai_v1_AppInfo_draft_id_tag        7
 #define moumantai_v1_AppInfo_chat_disabled_tag   8
 #define moumantai_v1_AppListMsg_apps_tag         1
+#define moumantai_v1_AppListMsg_stamp_tag        100
 #define moumantai_v1_FaceInfo_face_id_tag        1
 #define moumantai_v1_FaceInfo_label_tag          2
 #define moumantai_v1_FaceInfo_position_tag       3
@@ -158,10 +173,13 @@ extern "C" {
 #define moumantai_v1_FaceUpdateMsg_components_tag 4
 #define moumantai_v1_FaceUpdateMsg_data_tag      5
 #define moumantai_v1_FaceUpdateMsg_variant_tag   6
+#define moumantai_v1_FaceUpdateMsg_stamp_tag     100
 #define moumantai_v1_NavigateMsg_app_id_tag      1
 #define moumantai_v1_NavigateMsg_face_id_tag     2
 #define moumantai_v1_NavigateMsg_seq_tag         3
 #define moumantai_v1_ViewingMsg_scope_tag        1
+#define moumantai_v1_ViewingMsg_face_id_tag      2
+#define moumantai_v1_ViewingMsg_params_tag       3
 #define moumantai_v1_UiActionEscalated_scope_tag 1
 
 /* Struct field encoding specification for nanopb */
@@ -178,10 +196,12 @@ X(a, STATIC,   OPTIONAL, BOOL,     chat_disabled,     8)
 #define moumantai_v1_AppInfo_DEFAULT NULL
 
 #define moumantai_v1_AppListMsg_FIELDLIST(X, a) \
-X(a, STATIC,   REPEATED, MESSAGE,  apps,              1)
+X(a, STATIC,   REPEATED, MESSAGE,  apps,              1) \
+X(a, STATIC,   OPTIONAL, MESSAGE,  stamp,           100)
 #define moumantai_v1_AppListMsg_CALLBACK NULL
 #define moumantai_v1_AppListMsg_DEFAULT NULL
 #define moumantai_v1_AppListMsg_apps_MSGTYPE moumantai_v1_AppInfo
+#define moumantai_v1_AppListMsg_stamp_MSGTYPE moumantai_v1_Stamp
 
 #define moumantai_v1_FaceInfo_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   face_id,           1) \
@@ -203,11 +223,13 @@ X(a, STATIC,   SINGULAR, STRING,   app_id,            2) \
 X(a, STATIC,   SINGULAR, STRING,   face_id,           3) \
 X(a, CALLBACK, REPEATED, MESSAGE,  components,        4) \
 X(a, STATIC,   OPTIONAL, MESSAGE,  data,              5) \
-X(a, STATIC,   OPTIONAL, UENUM,    variant,           6)
+X(a, STATIC,   OPTIONAL, UENUM,    variant,           6) \
+X(a, STATIC,   OPTIONAL, MESSAGE,  stamp,           100)
 #define moumantai_v1_FaceUpdateMsg_CALLBACK pb_default_field_callback
 #define moumantai_v1_FaceUpdateMsg_DEFAULT NULL
 #define moumantai_v1_FaceUpdateMsg_components_MSGTYPE moumantai_v1_ComponentDef
 #define moumantai_v1_FaceUpdateMsg_data_MSGTYPE google_protobuf_Struct
+#define moumantai_v1_FaceUpdateMsg_stamp_MSGTYPE moumantai_v1_Stamp
 
 #define moumantai_v1_NavigateMsg_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   app_id,            1) \
@@ -217,9 +239,12 @@ X(a, STATIC,   OPTIONAL, INT64,    seq,               3)
 #define moumantai_v1_NavigateMsg_DEFAULT NULL
 
 #define moumantai_v1_ViewingMsg_FIELDLIST(X, a) \
-X(a, STATIC,   SINGULAR, STRING,   scope,             1)
+X(a, STATIC,   SINGULAR, STRING,   scope,             1) \
+X(a, STATIC,   OPTIONAL, STRING,   face_id,           2) \
+X(a, STATIC,   OPTIONAL, MESSAGE,  params,            3)
 #define moumantai_v1_ViewingMsg_CALLBACK NULL
 #define moumantai_v1_ViewingMsg_DEFAULT NULL
+#define moumantai_v1_ViewingMsg_params_MSGTYPE google_protobuf_Struct
 
 #define moumantai_v1_UiActionEscalated_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   scope,             1)
@@ -254,7 +279,9 @@ extern const pb_msgdesc_t moumantai_v1_UiActionEscalated_msg;
 #define moumantai_v1_FaceListMsg_size            2369
 #define moumantai_v1_NavigateMsg_size            141
 #define moumantai_v1_UiActionEscalated_size      65
-#define moumantai_v1_ViewingMsg_size             65
+#if defined(google_protobuf_Struct_size)
+#define moumantai_v1_ViewingMsg_size             (136 + google_protobuf_Struct_size)
+#endif
 
 #ifdef __cplusplus
 } /* extern "C" */

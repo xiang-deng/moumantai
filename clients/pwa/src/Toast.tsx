@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useToastStore, TOAST_TTL_MS } from './stores/toast-store'
+import { useToastStore, TOAST_TTL_MS, type ToastAction } from './stores/toast-store'
 import styles from './Toast.module.css'
 
 export function Toast() {
@@ -14,6 +14,7 @@ export function Toast() {
           id={t.id}
           kind={t.kind}
           message={t.message}
+          action={t.action}
           onDismiss={dismissToast}
         />
       ))}
@@ -25,11 +26,13 @@ function ToastItem({
   id,
   kind,
   message,
+  action,
   onDismiss,
 }: {
   id: string
   kind: 'error' | 'info'
   message: string
+  action?: ToastAction
   onDismiss: (id: string) => void
 }) {
   useEffect(() => {
@@ -43,7 +46,20 @@ function ToastItem({
       role={kind === 'error' ? 'alert' : 'status'}
       onClick={() => onDismiss(id)}
     >
-      {message}
+      <span>{message}</span>
+      {action && (
+        <button
+          type="button"
+          className={styles.action}
+          onClick={(e) => {
+            e.stopPropagation()
+            onDismiss(id)
+            action.run()
+          }}
+        >
+          {action.label}
+        </button>
+      )}
     </div>
   )
 }

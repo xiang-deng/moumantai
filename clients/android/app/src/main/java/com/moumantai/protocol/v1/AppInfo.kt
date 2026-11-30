@@ -79,9 +79,10 @@ public class AppInfo(
   )
   public val position: Int = 0,
   /**
-   * Optional M3 brand seed (hex color, e.g. "#4CAF50"). PWA + Android derive
-   * a full tonal scheme from this and apply it when the app is foregrounded.
-   * Wear-OS and ESP32 intentionally ignore this field.
+   * Optional M3 brand seed (hex color, e.g. "#4CAF50"). The PWA derives a full
+   * tonal scheme from this and applies it when the app is foregrounded.
+   * Android, Wear-OS and ESP32 ignore the field: Android has never read it
+   * (this comment used to claim it did), and the other two are deliberate.
    */
   @field:WireField(
     tag = 5,

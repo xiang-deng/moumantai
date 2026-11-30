@@ -1,107 +1,16 @@
 /*
- * test_offline_queue.c — host-side unit test for the pure RAM FIFO
- * used by the ESP32 transport's chat offline queue (R5d).
+ * test_offline_queue.c — host-side unit test for the chat offline queue (R5d).
  *
- * Build & run without ESP-IDF:
- *
- *   cc test_offline_queue.c -o test_offline_queue
- *   ./test_offline_queue
- *
- * The body below is a byte-for-byte copy of the enqueue/peek/clear/size
- * functions in transport.c — with ESP_LOGW reduced to fprintf. If you
- * change one, change both.
+ * Compiles and links `components/transport/offline_queue.c` itself; run via
+ * `task esp32:test-host`. It used to carry its own transcription of the ring
+ * buffer under a "keep both in sync" comment, which meant a passing run said
+ * nothing about the firmware.
  */
 
-#include <assert.h>
+#include "offline_queue.h"
+
 #include <stdio.h>
-#include <stdint.h>
-#include <stdbool.h>
 #include <string.h>
-
-/* Mirror constants from transport.c / transport_limits.h */
-#define MOUMANTAI_MAX_ID_LEN 64
-#define OFFLINE_QUEUE_CAP 8
-#define OFFLINE_QUEUE_MAX_TEXT 1024
-#define OFFLINE_QUEUE_MAX_SESSION MOUMANTAI_MAX_ID_LEN
-#define OFFLINE_QUEUE_MAX_MSGID 40
-
-typedef struct {
-    char scope[OFFLINE_QUEUE_MAX_SESSION];
-    char text[OFFLINE_QUEUE_MAX_TEXT];
-    char client_msg_id[OFFLINE_QUEUE_MAX_MSGID];
-} offline_chat_entry_t;
-
-static offline_chat_entry_t s_oq[OFFLINE_QUEUE_CAP];
-static size_t s_oq_head = 0;
-static size_t s_oq_count = 0;
-
-static bool offline_queue_enqueue(const char *scope, const char *text, const char *client_msg_id) {
-    if (!text || !client_msg_id)
-        return false;
-    size_t tlen = strlen(text);
-    if (tlen >= OFFLINE_QUEUE_MAX_TEXT) {
-        /* ESP_LOGW in the real impl */
-        return false;
-    }
-    if (strlen(client_msg_id) >= OFFLINE_QUEUE_MAX_MSGID)
-        return false;
-    if (scope && strlen(scope) >= OFFLINE_QUEUE_MAX_SESSION)
-        return false;
-
-    if (s_oq_count == OFFLINE_QUEUE_CAP) {
-        s_oq_head = (s_oq_head + 1) % OFFLINE_QUEUE_CAP;
-        s_oq_count--;
-    }
-    size_t slot = (s_oq_head + s_oq_count) % OFFLINE_QUEUE_CAP;
-    offline_chat_entry_t *e = &s_oq[slot];
-    e->scope[0] = '\0';
-    if (scope) {
-        strncpy(e->scope, scope, OFFLINE_QUEUE_MAX_SESSION - 1);
-        e->scope[OFFLINE_QUEUE_MAX_SESSION - 1] = '\0';
-    }
-    strncpy(e->text, text, OFFLINE_QUEUE_MAX_TEXT - 1);
-    e->text[OFFLINE_QUEUE_MAX_TEXT - 1] = '\0';
-    strncpy(e->client_msg_id, client_msg_id, OFFLINE_QUEUE_MAX_MSGID - 1);
-    e->client_msg_id[OFFLINE_QUEUE_MAX_MSGID - 1] = '\0';
-    s_oq_count++;
-    return true;
-}
-
-static size_t offline_queue_size(void) {
-    return s_oq_count;
-}
-
-static bool offline_queue_peek(size_t idx, const char **out_scope, const char **out_text,
-                               const char **out_client_msg_id) {
-    if (idx >= s_oq_count)
-        return false;
-    size_t slot = (s_oq_head + idx) % OFFLINE_QUEUE_CAP;
-    if (out_scope)
-        *out_scope = s_oq[slot].scope;
-    if (out_text)
-        *out_text = s_oq[slot].text;
-    if (out_client_msg_id)
-        *out_client_msg_id = s_oq[slot].client_msg_id;
-    return true;
-}
-
-static void offline_queue_clear(void) {
-    s_oq_head = 0;
-    s_oq_count = 0;
-}
-
-/* Test-only: drain by removing the head, to simulate successful flush. */
-static bool offline_queue_pop_head(void) {
-    if (s_oq_count == 0)
-        return false;
-    s_oq_head = (s_oq_head + 1) % OFFLINE_QUEUE_CAP;
-    s_oq_count--;
-    return true;
-}
-
-/* --------------------------------------------------------------------------
- * Tests
- * ----------------------------------------------------------------------- */
 
 static int failed = 0;
 
@@ -202,8 +111,9 @@ static void test_drain_preserves_order(void) {
     offline_queue_pop_head();
     offline_queue_peek(0, &sk, &tx, &mi);
     EXPECT(strcmp(tx, "third") == 0, "drain: third");
-    offline_queue_pop_head();
+    EXPECT(offline_queue_pop_head(), "drain: third popped");
     EXPECT(offline_queue_size() == 0, "drain: empty");
+    EXPECT(!offline_queue_pop_head(), "pop on empty rejected");
 }
 
 static void test_wraparound(void) {

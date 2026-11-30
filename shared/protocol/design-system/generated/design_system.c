@@ -67,7 +67,7 @@ const char* ds_image_resolve_fit(const char* fit) {
 }
 
 // ---------------------------------------------------------------------------
-// Layout-default resolution — see shared/protocol/spec.md rule 10.
+// Layout-default resolution — see shared/protocol/spec.md rule 13.
 // ---------------------------------------------------------------------------
 
 // Internal stretch-policy enum (intermediate value before mapping to ds_layout_size_t).

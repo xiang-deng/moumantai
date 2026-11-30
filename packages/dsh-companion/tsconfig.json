@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.host.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib"
+  },
+  "include": ["src"],
+  "exclude": ["src/client.tsx", "src/client"],
+  "references": [
+    { "path": "../../shared/protocol" },
+    { "path": "../runtime" },
+    { "path": "../dsh" },
+    { "path": "../device-server" }
+  ]
+}

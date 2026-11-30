@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useChatStore, type ChatMessageDisplay } from '../stores/chat-store'
+import {
+  useChatStore,
+  chatPending,
+  preDraftKey,
+  type ChatMessageDisplay,
+  type TodoItemDisplay,
+} from '../stores/chat-store'
 import { useConnectionStore } from '../stores/connection-store'
-import { useAppStore } from '../renderer/stores/app-store'
+import { useAppStore, isPreviewing } from '../renderer/stores/app-store'
 import type { WebSocketTransport } from '../transport/ws-transport'
 import { ChatBubble } from './ChatBubble'
 import { VoiceIndicator } from './VoiceIndicator'
@@ -9,8 +15,9 @@ import { ImagePicker } from './ImagePicker'
 import { useVoiceCapture } from '../hooks/useVoiceCapture'
 import { useVadTimer } from '../hooks/useVadTimer'
 import { haptic } from '../hooks/useHaptic'
-import { appIdToScope } from '@moumantai/protocol'
+import { appIdToScope, editScope } from '@moumantai/protocol'
 import { VoiceStateValue, DraftKind, TodoStatus } from '@moumantai/protocol/generated/moumantai/v1'
+import { FEATURE_ATTACHMENTS, FEATURE_VOICE } from '../features'
 import styles from './ChatScreen.module.css'
 
 export interface ChatScreenProps {
@@ -35,6 +42,10 @@ const EMPTY: ChatMessageDisplay[] = []
  *
  * Voice: PCM16 capture via AudioWorklet (16 kHz mono, 256 ms chunks), VAD
  * with 1.5 s silence + 30 s hard cap, mirroring Android `AudioConfig.kt`.
+ * The whole surface (mic, indicator, per-bubble playback) is behind
+ * `FEATURE_VOICE`, and attachments behind `FEATURE_ATTACHMENTS` — see
+ * `src/features.ts`. The capture hooks stay mounted either way; they do
+ * nothing until `startCapture()`, which only the gated button calls.
  *
  * Dev mode (gated): a [Chat | Dev] pill flips to a separate dev thread that
  * drives the coding-agent draft pipeline (edit/scaffold → preview → promote).
@@ -45,7 +56,9 @@ export function ChatScreen({ appId, transport, devModeEnabled, active = true }: 
   const inputText = useChatStore((s) => s.inputTextByApp.get(appId) ?? '')
   const setInputText = useChatStore((s) => s.setInputText)
   const addMessage = useChatStore((s) => s.addMessage)
-  const pending = useChatStore((s) => s.pendingByApp.get(appId) ?? false)
+  // Server `turn_status` when the host has published any for this scope,
+  // local optimistic flag until then — see `chatPending`.
+  const pending = useChatStore((s) => chatPending(s, appId))
   const setPending = useChatStore((s) => s.setPending)
   const loadOlder = useChatStore((s) => s.loadOlder)
   const loadOlderState = useChatStore((s) => s.loadOlderByScope.get(scope)?.state ?? 'idle')
@@ -251,7 +264,9 @@ export function ChatScreen({ appId, transport, devModeEnabled, active = true }: 
                 key={msg.id}
                 message={msg}
                 onPlayAudio={
-                  msg.role === 'assistant' ? (t) => transport?.sendTTSRequest(t) : undefined
+                  FEATURE_VOICE && msg.role === 'assistant'
+                    ? (t) => transport?.sendTTSRequest(t)
+                    : undefined
                 }
               />
             ))}
@@ -267,16 +282,22 @@ export function ChatScreen({ appId, transport, devModeEnabled, active = true }: 
             <div ref={messagesEndRef} />
           </div>
 
-          <VoiceIndicator state={voiceState} />
-          {voiceError && voiceState === VoiceStateValue.IDLE && (
-            <div className={styles.voiceError}>{voiceError}</div>
+          {FEATURE_VOICE && (
+            <>
+              <VoiceIndicator state={voiceState} />
+              {voiceError && voiceState === VoiceStateValue.IDLE && (
+                <div className={styles.voiceError}>{voiceError}</div>
+              )}
+            </>
           )}
 
           <div className={styles.composer}>
-            <ImagePicker
-              disabled={connectionStatus !== 'connected' || isCapturing}
-              onImage={handleImage}
-            />
+            {FEATURE_ATTACHMENTS && (
+              <ImagePicker
+                disabled={connectionStatus !== 'connected' || isCapturing}
+                onImage={handleImage}
+              />
+            )}
             <textarea
               ref={textareaRef}
               className={styles.input}
@@ -287,17 +308,19 @@ export function ChatScreen({ appId, transport, devModeEnabled, active = true }: 
               disabled={connectionStatus !== 'connected' || isCapturing}
               rows={1}
             />
-            <button
-              type="button"
-              className={`${styles.iconButton} ${isCapturing ? styles.iconButtonActive : ''}`}
-              onClick={onMicTap}
-              disabled={connectionStatus !== 'connected'}
-              aria-label={isCapturing ? 'Stop voice input' : 'Start voice input'}
-            >
-              <span className="material-symbols-rounded" style={{ fontSize: 22 }} aria-hidden>
-                {isCapturing ? 'mic_off' : 'mic'}
-              </span>
-            </button>
+            {FEATURE_VOICE && (
+              <button
+                type="button"
+                className={`${styles.iconButton} ${isCapturing ? styles.iconButtonActive : ''}`}
+                onClick={onMicTap}
+                disabled={connectionStatus !== 'connected'}
+                aria-label={isCapturing ? 'Stop voice input' : 'Start voice input'}
+              >
+                <span className="material-symbols-rounded" style={{ fontSize: 22 }} aria-hidden>
+                  {isCapturing ? 'mic_off' : 'mic'}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               className={styles.sendButton}
@@ -330,7 +353,7 @@ interface DevSurfaceProps {
 }
 
 const DEV_EMPTY: ChatMessageDisplay[] = []
-const EMPTY_TODOS: import('../stores/chat-store').TodoItemDisplay[] = []
+const EMPTY_TODOS: TodoItemDisplay[] = []
 
 /** Status glyph for a checklist row. */
 function todoGlyph(status: TodoStatus): string {
@@ -340,17 +363,6 @@ function todoGlyph(status: TodoStatus): string {
 }
 
 function DevSurface({ appId, scope, transport, connectionStatus, active = true }: DevSurfaceProps) {
-  const devKey = `${appId}::dev`
-  const messages = useChatStore((s) => s.messagesByApp.get(devKey) ?? DEV_EMPTY)
-  const inputText = useChatStore((s) => s.inputTextByApp.get(devKey) ?? '')
-  const setInputText = useChatStore((s) => s.setInputText)
-  const addMessage = useChatStore((s) => s.addMessage)
-  const pending = useChatStore((s) => s.pendingByApp.get(devKey) ?? false)
-  const setPending = useChatStore((s) => s.setPending)
-  const todos = useChatStore((s) => s.todosByApp.get(devKey) ?? EMPTY_TODOS)
-  const clearMessages = useChatStore((s) => s.clearMessages)
-  const clearTodos = useChatStore((s) => s.clearTodos)
-
   const drafts = useAppStore((s) => s.drafts)
   const previewingDraft = useAppStore((s) => s.previewingDraft)
   const setPreviewingDraft = useAppStore((s) => s.setPreviewingDraft)
@@ -362,7 +374,36 @@ function DevSurface({ appId, scope, transport, connectionStatus, active = true }
       ),
     [drafts, appId],
   )
-  const previewing = !!draft && previewingDraft.has(draft.draftId)
+  const previewing = isPreviewing(previewingDraft, draft)
+
+  // The thread is the draft's own conversation (`edit:<draftId>`, projected by
+  // the host) once a draft exists; before that it is only what this device
+  // typed. CREATED moves the one onto the other (App.tsx), so the first
+  // message survives the switch.
+  const draftScope = draft ? editScope(draft.draftId) : null
+  const threadKey = draftScope ?? preDraftKey(appId)
+  const messages = useChatStore((s) => s.messagesByApp.get(threadKey) ?? DEV_EMPTY)
+  const inputText = useChatStore((s) => s.inputTextByApp.get(threadKey) ?? '')
+  const setInputText = useChatStore((s) => s.setInputText)
+  const addMessage = useChatStore((s) => s.addMessage)
+  const pending = useChatStore((s) => chatPending(s, threadKey))
+  const setPending = useChatStore((s) => s.setPending)
+  const todos = useChatStore((s) => s.todosByApp.get(threadKey) ?? EMPTY_TODOS)
+  const clearMessages = useChatStore((s) => s.clearMessages)
+  const clearTodos = useChatStore((s) => s.clearTodos)
+
+  // The host delivers an edit scope's projection only to connections that
+  // asked for it, and forgets who asked when the socket drops — so ask on
+  // mount, on (re)connect, and whenever the draft is (re)announced. Hello
+  // empties the draft list, so every replayed draft arrives as a new scope
+  // here; a request a booting host dropped is asked again once it announces
+  // the draft. Not keyed on the summary object: every UPDATED replaces it,
+  // which would re-request a snapshot per dev message.
+  useEffect(() => {
+    if (draftScope && transport && connectionStatus === 'connected') {
+      transport.sendProjectionSnapshotRequest(draftScope)
+    }
+  }, [draftScope, transport, connectionStatus])
 
   const [actionPending, setActionPending] = useState(false)
   const [confirmingPromote, setConfirmingPromote] = useState(false)
@@ -410,38 +451,32 @@ function DevSurface({ appId, scope, transport, connectionStatus, active = true }
     // With NO draft (S0), just clear the local thread — never send a ChatInput,
     // or the server would create a draft titled "/reset".
     if (text.toLowerCase() === '/reset') {
-      setInputText(appId, '', 'dev')
+      setInputText(threadKey, '')
       if (draft) {
         setConfirmingPromote(false)
         setConfirmingReset(true)
       } else {
-        clearMessages(appId, 'dev')
-        clearTodos(appId)
+        clearMessages(threadKey)
       }
       return
     }
-    // Use the clientMsgId as the optimistic row id so the server's kind=DEV echo
-    // reconciles against it (App.tsx onChatMessage) instead of adding a second
-    // bubble — and so that echo returns early WITHOUT clearing the pending dots
-    // (only the assistant reply, which carries no clientMsgId, clears pending).
+    // The clientMsgId doubles as the optimistic row id, so a refusal
+    // (`ErrorMessage.client_msg_id`) marks this bubble failed. A DEV input
+    // names the app's own scope; the host resolves (or creates) its draft.
     const clientMsgId = crypto.randomUUID()
-    addMessage(
-      appId,
-      {
-        id: clientMsgId,
-        role: 'user',
-        text,
-        timestamp: new Date().toISOString(),
-        status: 'sending',
-      },
-      'dev',
-    )
-    setInputText(appId, '', 'dev')
-    setPending(appId, true, 'dev')
+    addMessage(threadKey, {
+      id: clientMsgId,
+      role: 'user',
+      text,
+      timestamp: new Date().toISOString(),
+      status: 'sending',
+    })
+    setInputText(threadKey, '')
+    setPending(threadKey, true)
     transport.sendChatInput(scope, text, clientMsgId, undefined, undefined, 'dev')
     haptic('light')
   }, [
-    appId,
+    threadKey,
     scope,
     transport,
     inputText,
@@ -450,7 +485,6 @@ function DevSurface({ appId, scope, transport, connectionStatus, active = true }
     setInputText,
     setPending,
     clearMessages,
-    clearTodos,
   ])
 
   // Wrap a draft action promise: disable buttons while pending, surface errors.
@@ -498,7 +532,7 @@ function DevSurface({ appId, scope, transport, connectionStatus, active = true }
   }
   // Reset the dev thread: archive server-side + start fresh, KEEPING the draft.
   // Two-tap like Promote; the second tap fires the wire reset + optimistic local
-  // clear (the server's empty dev chatWindow then covers other devices).
+  // clear (other devices see the reset in the edit scope's next projection).
   const onReset = () => {
     if (!transport || !draft) return
     if (!confirmingReset) {
@@ -507,9 +541,9 @@ function DevSurface({ appId, scope, transport, connectionStatus, active = true }
       return
     }
     setConfirmingReset(false)
-    transport.sendResetConversation(scope, 'dev')
-    clearMessages(appId, 'dev')
-    clearTodos(appId)
+    transport.sendResetConversation(threadKey)
+    clearMessages(threadKey)
+    clearTodos(threadKey)
   }
 
   return (
@@ -691,7 +725,7 @@ function DevSurface({ appId, scope, transport, connectionStatus, active = true }
         <textarea
           className={styles.input}
           value={inputText}
-          onChange={(e) => setInputText(appId, e.target.value, 'dev')}
+          onChange={(e) => setInputText(threadKey, e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault()

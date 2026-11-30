@@ -1,44 +1,68 @@
-import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
-// import { desc, sum, count } from 'drizzle-orm'
-// import { __TABLE__ } from '../schema.js'
+import type { FaceResolve, ToolParameter } from '@moumantai/app'
+// import { and, desc, gte, lt, sum, count } from 'drizzle-orm'
+// import { __TABLE__ } from '../../schema.ts'
 
 /**
- * Mirror the face's `params` shape here for typed access in resolve().
+ * View-state shape for the __FACE_ID__ face. The SDK hands every resolver a
+ * plain `Record<string, unknown>` (there is no per-face param generic), so this
+ * type is what the resolver narrows to on its first line.
  */
-export type __FACE_ID_CAMEL__Params = {
+export type __FACE_ID_PASCAL__Params = {
   // month?: string   // example: 'YYYY-MM'
 }
 
 /**
- * Pure data producer for the __FACE_ID__ face.
- * Shape MUST match the resolver-output contract declared in design.md.
- * The integration test asserts this shape literally.
+ * The `params` declaration, shared by BOTH size variants.
  *
- * For parameterized faces, fill defaults via `params.x ?? fallback()`.
+ * Every size variant is its own entry in `spec.faces`, and the framework reads
+ * `params` / `viewToolDescription` from the first one registered. Declaring them
+ * once here is what keeps the `view___FACE_ID__` tool the model sees identical
+ * whichever variant a device is looking at.
+ *
+ * Params describe HOW data is shown (filter, slice, focus) — never WHAT data
+ * exists. Mutations stay in tools.
  */
-export function resolve({
-  db,
-  params,
-}: {
-  db: BetterSQLite3Database
-  params: __FACE_ID_CAMEL__Params
-}): Record<string, unknown> {
-  // Example (diet-tracker summary, with optional month filter):
-  // const month = params.month ?? currentMonth()
-  // const agg = db.select({ total: sum(meals.calories), count: count() })
-  //   .from(meals)
-  //   .where(and(gte(meals.eaten_at, `${month}-01`), lt(meals.eaten_at, nextMonthStart(month))))
-  //   .get()
+export const __FACE_ID_CAMEL__Params: Record<string, ToolParameter> = {
+  // month: {
+  //   type: 'string',
+  //   description: 'Month to show, format YYYY-MM (e.g. "2026-04"). Defaults to the current month.',
+  // },
+}
+
+/**
+ * What the synthesized `view___FACE_ID__` tool tells the model. Say what each
+ * param does, what omitting it means, and — for `paramsMerge: 'merge'` faces —
+ * the merge/reset semantics.
+ */
+export const __FACE_ID_CAMEL__ViewToolDescription =
+  'Show the __FACE_LABEL__ view. TODO: document each param, its format, and the default when omitted.'
+
+/**
+ * Pure data producer for the __FACE_ID__ face — shared by every size variant.
+ * The returned shape IS the contract every `pathRef` in the face reads.
+ *
+ * Fill defaults via `params.x ?? fallback()`. Format for display here (currency
+ * strings, relative dates) rather than in the components.
+ */
+export const resolve: FaceResolve = ({ db, params }) => {
+  const view = params as __FACE_ID_PASCAL__Params
+  void view
+  void db
+
+  // Example (spend-tracker summary, with an optional month filter):
+  // const month = view.month ?? currentMonth()
+  // const where = and(gte(expenses.date, `${month}-01`), lt(expenses.date, nextMonthStart(month)))
+  // const agg = db.select({ total: sum(expenses.amount), count: count() })
+  //   .from(expenses).where(where).get()
   // return {
-  //   summary: {
-  //     total_calories: Number(agg?.total ?? 0),
-  //     meal_count: agg?.count ?? 0,
-  //     month,
-  //   },
+  //   summary: { total: `$${Number(agg?.total ?? 0).toFixed(2)}`, count: agg?.count ?? 0, month },
+  //   recent: rows,
+  //   is_empty: rows.length === 0,
   // }
 
   return {
     summary: { todo: true },
     items: [],
+    is_empty: true,
   }
 }

@@ -2,16 +2,16 @@ package com.moumantai.wear.transport
 
 import com.moumantai.protocol.v1.AppListMsg
 import com.moumantai.protocol.v1.ChatHistoryMsg
-import com.moumantai.protocol.v1.ChatMessage
-import com.moumantai.protocol.v1.ChatUpdateMsg
-import com.moumantai.protocol.v1.ChatWindowMsg
 import com.moumantai.protocol.v1.ErrorMessage
 import com.moumantai.protocol.v1.FaceListMsg
 import com.moumantai.protocol.v1.FaceUpdateMsg
 import com.moumantai.protocol.v1.NavigateMsg
+import com.moumantai.protocol.v1.ProjectionDelta
+import com.moumantai.protocol.v1.ProjectionSnapshot
 import com.moumantai.protocol.v1.ResetNoticeMsg
 import com.moumantai.protocol.v1.ServerHello
 import com.moumantai.protocol.v1.UiActionEscalated
+import com.moumantai.protocol.v1.UiActionResult
 import com.moumantai.protocol.v1.VoiceState
 
 /**
@@ -29,28 +29,12 @@ interface Transport {
 
     // -- Callbacks (set by ViewModel before connect) --------------------------
 
-    var onChatMessage: ((ChatMessage) -> Unit)?
-
-    /**
-     * Authoritative chat window for a scope. Client REPLACES its local chat
-     * log for `scope` with `entries` (except optimistic entries whose
-     * `client_msg_id` is not in `entries[].id`, which are preserved).
-     */
-    var onChatWindow: ((ChatWindowMsg) -> Unit)?
-
     /** Older-history page from [sendFetchOlder]; client prepends to cache. */
     var onChatHistory: ((ChatHistoryMsg) -> Unit)?
 
     /**
-     * Incremental turn status update for an existing chat row (pending →
-     * running; running → terminal). Assistant-row appends still arrive via
-     * [onChatMessage].
-     */
-    var onChatUpdate: ((ChatUpdateMsg) -> Unit)?
-
-    /**
      * Disposable notice that a scope's conversation is being reset. Arrives
-     * just before the authoritative empty [ChatWindowMsg]. The ViewModel
+     * just before the scope's fresh chat snapshot. The ViewModel
      * filters out self-originated notices (requesterSessionId == sessionId)
      * so only *other* devices surface a transient banner.
      */
@@ -85,6 +69,10 @@ interface Transport {
      * Not replayed on reconnect — no seq.
      */
     var onUiActionEscalated: ((UiActionEscalated) -> Unit)?
+
+    var onProjectionSnapshot: ((ProjectionSnapshot) -> Unit)?
+    var onProjectionDelta: ((ProjectionDelta) -> Unit)?
+    var onUiActionResult: ((UiActionResult) -> Unit)?
 
     /**
      * Invoked just before sending ClientHello so the caller can attach the
@@ -121,17 +109,38 @@ interface Transport {
      * Invoke a tool from a face's UI action. Mirrors the agent loop's tool
      * dispatch — same code path on the server, just initiated by user tap.
      *
+     * [actionId] is the COMPONENT id, which is what the server's face registry
+     * indexes. A tool name still resolves through a transitional fallback, but
+     * the same tool wired to two controls is two taps and only the component id
+     * tells them apart.
+     *
      * `args` is the resolved Struct payload — the dispatcher must substitute
      * any `{path: "..."}` placeholders against face data + itemScope +
-     * `/$form/...` before reaching here. `clientRequestId` enables persistent
-     * dedup if the message is replayed via the offline queue.
+     * `/$form/...` before reaching here. `clientCommandId` is the tap's
+     * identity; the host's tap ledger dedupes on it.
+     *
+     * `appId` states which app the tap belongs to, rather than leaving the host
+     * to infer it from the scope this socket last reported — a value another
+     * actor can move while the tap is in flight.
+     *
+     * [appBuild] is the `FaceUpdateMsg.stamp` generation the tapped screen was
+     * rendered from. Null means "no claim" — distinct from claiming 0, and what
+     * a face that has not yet received a stamped update sends.
+     *
+     * [ask] is set only when the user explicitly chose to hand the tap to the
+     * agent; a tap carrying every required input should just run.
      */
-    fun sendInvokeTool(
-        toolName: String,
+    fun sendInvokeAction(
+        actionId: String,
         args: Map<String, Any?>?,
         sourceFaceId: String,
-        clientRequestId: String,
+        clientCommandId: String,
+        appId: String,
+        appBuild: Long? = null,
+        ask: Boolean? = null,
     )
+
+    fun sendProjectionSnapshotRequest(scope: String)
 
     /**
      * Send a user text turn. If [clientMsgId] is null a fresh UUID is

@@ -12,13 +12,15 @@ import type { ComponentDef } from "./components_pb.js";
 import { file_moumantai_v1_components } from "./components_pb.js";
 import type { AppVariant } from "./enums_pb.js";
 import { file_moumantai_v1_enums } from "./enums_pb.js";
+import type { Stamp } from "./stamp_pb.js";
+import { file_moumantai_v1_stamp } from "./stamp_pb.js";
 import type { JsonObject, Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file moumantai/v1/apps.proto.
  */
 export const file_moumantai_v1_apps: GenFile = /*@__PURE__*/
-  fileDesc("Chdtb3VtYW50YWkvdjEvYXBwcy5wcm90bxIMbW91bWFudGFpLnYxIv4BCgdBcHBJbmZvEg4KBmFwcF9pZBgBIAEoCRINCgVsYWJlbBgCIAEoCRIMCgRpY29uGAMgASgJEhAKCHBvc2l0aW9uGAQgASgFEhcKCnRoZW1lX3NlZWQYBSABKAlIAIgBARIuCgd2YXJpYW50GAYgASgOMhgubW91bWFudGFpLnYxLkFwcFZhcmlhbnRIAYgBARIVCghkcmFmdF9pZBgHIAEoCUgCiAEBEhoKDWNoYXRfZGlzYWJsZWQYCCABKAhIA4gBAUINCgtfdGhlbWVfc2VlZEIKCghfdmFyaWFudEILCglfZHJhZnRfaWRCEAoOX2NoYXRfZGlzYWJsZWQiMQoKQXBwTGlzdE1zZxIjCgRhcHBzGAEgAygLMhUubW91bWFudGFpLnYxLkFwcEluZm8iPAoIRmFjZUluZm8SDwoHZmFjZV9pZBgBIAEoCRINCgVsYWJlbBgCIAEoCRIQCghwb3NpdGlvbhgDIAEoBSJECgtGYWNlTGlzdE1zZxIOCgZhcHBfaWQYASABKAkSJQoFZmFjZXMYAiADKAsyFi5tb3VtYW50YWkudjEuRmFjZUluZm8i0gEKDUZhY2VVcGRhdGVNc2cSDQoFc2NvcGUYASABKAkSDgoGYXBwX2lkGAIgASgJEg8KB2ZhY2VfaWQYAyABKAkSLgoKY29tcG9uZW50cxgEIAMoCzIaLm1vdW1hbnRhaS52MS5Db21wb25lbnREZWYSJQoEZGF0YRgFIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSLgoHdmFyaWFudBgGIAEoDjIYLm1vdW1hbnRhaS52MS5BcHBWYXJpYW50SACIAQFCCgoIX3ZhcmlhbnQiWQoLTmF2aWdhdGVNc2cSDgoGYXBwX2lkGAEgASgJEhQKB2ZhY2VfaWQYAiABKAlIAIgBARIQCgNzZXEYAyABKANIAYgBAUIKCghfZmFjZV9pZEIGCgRfc2VxIhsKClZpZXdpbmdNc2cSDQoFc2NvcGUYASABKAkiIgoRVWlBY3Rpb25Fc2NhbGF0ZWQSDQoFc2NvcGUYASABKAlCGwoZY29tLm1vdW1hbnRhaS5wcm90b2NvbC52MWIGcHJvdG8z", [file_google_protobuf_struct, file_moumantai_v1_components, file_moumantai_v1_enums]);
+  fileDesc("Chdtb3VtYW50YWkvdjEvYXBwcy5wcm90bxIMbW91bWFudGFpLnYxIv4BCgdBcHBJbmZvEg4KBmFwcF9pZBgBIAEoCRINCgVsYWJlbBgCIAEoCRIMCgRpY29uGAMgASgJEhAKCHBvc2l0aW9uGAQgASgFEhcKCnRoZW1lX3NlZWQYBSABKAlIAIgBARIuCgd2YXJpYW50GAYgASgOMhgubW91bWFudGFpLnYxLkFwcFZhcmlhbnRIAYgBARIVCghkcmFmdF9pZBgHIAEoCUgCiAEBEhoKDWNoYXRfZGlzYWJsZWQYCCABKAhIA4gBAUINCgtfdGhlbWVfc2VlZEIKCghfdmFyaWFudEILCglfZHJhZnRfaWRCEAoOX2NoYXRfZGlzYWJsZWQiVQoKQXBwTGlzdE1zZxIjCgRhcHBzGAEgAygLMhUubW91bWFudGFpLnYxLkFwcEluZm8SIgoFc3RhbXAYZCABKAsyEy5tb3VtYW50YWkudjEuU3RhbXAiPAoIRmFjZUluZm8SDwoHZmFjZV9pZBgBIAEoCRINCgVsYWJlbBgCIAEoCRIQCghwb3NpdGlvbhgDIAEoBSJECgtGYWNlTGlzdE1zZxIOCgZhcHBfaWQYASABKAkSJQoFZmFjZXMYAiADKAsyFi5tb3VtYW50YWkudjEuRmFjZUluZm8i9gEKDUZhY2VVcGRhdGVNc2cSDQoFc2NvcGUYASABKAkSDgoGYXBwX2lkGAIgASgJEg8KB2ZhY2VfaWQYAyABKAkSLgoKY29tcG9uZW50cxgEIAMoCzIaLm1vdW1hbnRhaS52MS5Db21wb25lbnREZWYSJQoEZGF0YRgFIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSLgoHdmFyaWFudBgGIAEoDjIYLm1vdW1hbnRhaS52MS5BcHBWYXJpYW50SACIAQESIgoFc3RhbXAYZCABKAsyEy5tb3VtYW50YWkudjEuU3RhbXBCCgoIX3ZhcmlhbnQiWQoLTmF2aWdhdGVNc2cSDgoGYXBwX2lkGAEgASgJEhQKB2ZhY2VfaWQYAiABKAlIAIgBARIQCgNzZXEYAyABKANIAYgBAUIKCghfZmFjZV9pZEIGCgRfc2VxImYKClZpZXdpbmdNc2cSDQoFc2NvcGUYASABKAkSFAoHZmFjZV9pZBgCIAEoCUgAiAEBEicKBnBhcmFtcxgDIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3RCCgoIX2ZhY2VfaWQiIgoRVWlBY3Rpb25Fc2NhbGF0ZWQSDQoFc2NvcGUYASABKAlCGwoZY29tLm1vdW1hbnRhaS5wcm90b2NvbC52MWIGcHJvdG8z", [file_google_protobuf_struct, file_moumantai_v1_components, file_moumantai_v1_enums, file_moumantai_v1_stamp]);
 
 /**
  * Describes an installed app for the horizontal pager.
@@ -55,9 +57,10 @@ export type AppInfo = Message<"moumantai.v1.AppInfo"> & {
   position: number;
 
   /**
-   * Optional M3 brand seed (hex color, e.g. "#4CAF50"). PWA + Android derive
-   * a full tonal scheme from this and apply it when the app is foregrounded.
-   * Wear-OS and ESP32 intentionally ignore this field.
+   * Optional M3 brand seed (hex color, e.g. "#4CAF50"). The PWA derives a full
+   * tonal scheme from this and applies it when the app is foregrounded.
+   * Android, Wear-OS and ESP32 ignore the field: Android has never read it
+   * (this comment used to claim it did), and the other two are deliberate.
    *
    * @generated from field: optional string theme_seed = 5;
    */
@@ -104,6 +107,11 @@ export type AppListMsg = Message<"moumantai.v1.AppListMsg"> & {
    * @generated from field: repeated moumantai.v1.AppInfo apps = 1;
    */
   apps: AppInfo[];
+
+  /**
+   * @generated from field: moumantai.v1.Stamp stamp = 100;
+   */
+  stamp?: Stamp | undefined;
 };
 
 /**
@@ -224,6 +232,11 @@ export type FaceUpdateMsg = Message<"moumantai.v1.FaceUpdateMsg"> & {
    * @generated from field: optional moumantai.v1.AppVariant variant = 6;
    */
   variant?: AppVariant | undefined;
+
+  /**
+   * @generated from field: moumantai.v1.Stamp stamp = 100;
+   */
+  stamp?: Stamp | undefined;
 };
 
 /**
@@ -254,7 +267,7 @@ export type NavigateMsg = Message<"moumantai.v1.NavigateMsg"> & {
   faceId?: string | undefined;
 
   /**
-   * Monotonic server seq (durable).
+   * Not set by this host (v1's durable seq); a client must not depend on it.
    *
    * @generated from field: optional int64 seq = 3;
    */
@@ -282,6 +295,22 @@ export type ViewingMsg = Message<"moumantai.v1.ViewingMsg"> & {
    * @generated from field: string scope = 1;
    */
   scope: string;
+
+  /**
+   * The face inside `scope` the device is showing. Absent == the whole scope
+   * (a client that does not track faces, or a scope with a single face).
+   *
+   * @generated from field: optional string face_id = 2;
+   */
+  faceId?: string | undefined;
+
+  /**
+   * View-state the device is showing `face_id` with — the same bag the
+   * synthesized `view_<faceId>` tool writes. Absent == the face's defaults.
+   *
+   * @generated from field: google.protobuf.Struct params = 3;
+   */
+  params?: JsonObject | undefined;
 };
 
 /**

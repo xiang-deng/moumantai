@@ -83,3 +83,9 @@
 .error {
   outline: 1px solid var(--md-sys-color-error);
 }
+
+.failure {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--md-sys-color-error);
+}

@@ -1,0 +1,27 @@
+{
+  "stamp": {
+    "epoch": "1743120000000",
+    "generation": "3",
+    "revision": "14"
+  },
+  "resource": {
+    "kind": "PROJECTION_RESOURCE_KIND_CHAT",
+    "scope": "app:spend-tracker"
+  },
+  "chat": {
+    "entries": [
+      {
+        "id": "8d1a5f30-2b77-4e0a-9c6d-11f0a7b30004",
+        "seq": "43",
+        "role": "CHAT_ROLE_USER",
+        "text": "add 12.40 for coffee",
+        "clientMsgId": "0f2a7c11-9b0d-4a2e-8f31-6d5b1c9e0004",
+        "createdAt": "2026-04-25T12:36:00Z",
+        "originDeviceId": "9c0b3e57-1234-4cba-bb38-afdc0c7e0001"
+      }
+    ],
+    "throughSeq": "43",
+    "hasMore": true,
+    "turnStatus": "TURN_STATUS_RUNNING"
+  }
+}

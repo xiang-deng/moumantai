@@ -167,7 +167,7 @@ fun ProgressBarRenderer(
 
 @Composable
 fun ModalRenderer(
-    @Suppress("UNUSED_PARAMETER") componentId: String,
+    componentId: String,
     c: ModalComponent,
     @Suppress("UNUSED_PARAMETER") parent: RenderParent,
     components: Map<String, ComponentDef>,
@@ -175,13 +175,13 @@ fun ModalRenderer(
     surfaceId: String,
     itemScope: Map<String, Any?>?,
     itemScopePath: String?,
-    dispatch: (Action?, Map<String, Any?>?) -> Unit,
+    dispatch: (String, Action?, Map<String, Any?>?) -> Unit,
 ) {
     val open = resolveDynamic(c.open_, data, itemScope)
     if (!open) return
 
     AlertDialog(
-        onDismissRequest = { dispatch(c.action, itemScope) },
+        onDismissRequest = { dispatch(componentId, c.action, itemScope) },
         confirmButton = {},
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(LocalDimensions.current.spacingS)) {

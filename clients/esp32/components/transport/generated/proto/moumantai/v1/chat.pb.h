@@ -8,6 +8,7 @@
 #include "google/protobuf/struct.pb.h"
 #include "moumantai/v1/components.pb.h"
 #include "moumantai/v1/enums.pb.h"
+#include "moumantai/v1/stamp.pb.h"
 
 #if PB_PROTO_HEADER_VERSION != 40
 #error Regenerate this file with the current version of nanopb generator.
@@ -33,7 +34,10 @@ typedef enum _moumantai_v1_TodoStatus {
 } moumantai_v1_TodoStatus;
 
 /* Struct definitions */
-/* A chat message delivered from the server (user echo or assistant reply). */
+/* LEGACY — no longer sent. v1's per-row chat frame: a v2 host projects chat
+ as `ProjectionSnapshot` / `ProjectionDelta` carrying `ChatSnapshot` /
+ `ChatDelta`, and clients ignore a `ServerMessage.chat` frame. The message and
+ its tag stay (additive-only) so an older peer still parses. */
 typedef struct _moumantai_v1_ChatMessage {
     /* Unique message UUID. */
     char id[64];
@@ -41,7 +45,7 @@ typedef struct _moumantai_v1_ChatMessage {
     char scope[64];
     /* Conversation UUID. Clients comparing across frames detect resets via a
  changed conversation_id. */
-    char conversation_id[64];
+    char conversation_id[128];
     /* Speaker role. */
     moumantai_v1_ChatRole role;
     /* Message body. */
@@ -73,8 +77,9 @@ typedef struct _moumantai_v1_ChatMessage {
     moumantai_v1_ChatKind kind;
 } moumantai_v1_ChatMessage;
 
-/* One entry in a `ChatWindowMsg`: the authoritative server-side snapshot of a
- row in the visible chat log. */
+/* One row of the visible chat log: an element of `ChatSnapshot.entries` /
+ `ChatDelta.entries` and of `ChatHistoryMsg.entries` (and of the legacy
+ `ChatWindowMsg`). */
 typedef struct _moumantai_v1_ChatWindowEntry {
     /* Message row UUID. */
     char id[64];
@@ -84,20 +89,24 @@ typedef struct _moumantai_v1_ChatWindowEntry {
     moumantai_v1_ChatRole role;
     /* Message body. */
     char text[1024];
-    /* 'direct_user_chat' | 'delegated_from_home'. Empty / unset for older rows. */
+    /* Not set by this host. v1 wrote 'direct_user_chat' | 'delegated_from_home';
+ a delegated row is now marked by `source` alone. */
     bool has_turn_mode;
     char turn_mode[32];
     /* 'home' for delegated entries in a target app's log; unset otherwise. */
     bool has_source;
     char source[32];
-    /* Parsed tool_calls bag if present. Free-form per server. */
+    /* Not set by this host: tool activity is not projected into the chat log. */
     bool has_tool_calls;
     google_protobuf_Struct tool_calls;
-    /* Client-generated idempotency key. Persisted on user rows for
- optimistic-bubble reconciliation across reconnect. */
+    /* Id of the input that wrote this row: the `ChatInput.client_msg_id` on a
+ user row (a host-minted UUID when the input carried none), the tap's
+ `client_command_id` on a UI-action row. A client retires the optimistic
+ bubble it sent under that id when a window carries the row. */
     bool has_client_msg_id;
     char client_msg_id[64];
-    /* Turn lifecycle status. */
+    /* Set on a UI-action row once its command settles (COMPLETED / FAILED) and
+ on a user row whose turn ended without success; unset on every other row. */
     bool has_status;
     moumantai_v1_TurnStatus status;
     /* Short failure tag when status is a terminal-failure variant. */
@@ -108,20 +117,22 @@ typedef struct _moumantai_v1_ChatWindowEntry {
     /* See `ChatMessage.origin_device_id`. Set only on user rows. */
     bool has_origin_device_id;
     char origin_device_id[64];
-    /* Thread kind. Unset == CHAT. */
+    /* Not set by this host: a dev thread's rows travel on the thread's own
+ `edit:<draftId>` scope, so the scope already names the thread. */
     bool has_kind;
     moumantai_v1_ChatKind kind;
 } moumantai_v1_ChatWindowEntry;
 
-/* Server → client authoritative snapshot of a scope's active conversation.
- Sent in response to `ViewingMsg` and after `ResetConversationMsg`.
- Not durable. Client replaces its chat log wholesale; a changed
- `conversation_id` signals to drop the prior cache. */
+/* LEGACY — no longer sent. v1's whole-window chat frame, superseded by the
+ chat `ProjectionSnapshot` (`ChatSnapshot`) a v2 host sends on `viewing`,
+ after a reset and on a stamp gap. Clients ignore a
+ `ServerMessage.chat_window` frame; the message and its tag stay
+ (additive-only) so an older peer still parses. */
 typedef struct _moumantai_v1_ChatWindowMsg {
     /* 'home' or 'app:<app_id>'. */
     char scope[64];
     /* Conversation UUID for the entries below. */
-    char conversation_id[64];
+    char conversation_id[128];
     /* Authoritative log entries. */
     pb_callback_t entries;
     /* Thread kind for this window. Unset == CHAT. */
@@ -129,13 +140,14 @@ typedef struct _moumantai_v1_ChatWindowMsg {
     moumantai_v1_ChatKind kind;
 } moumantai_v1_ChatWindowMsg;
 
-/* Server → client incremental status update for an existing user row — sent
- when a turn transitions state without a new chat row. Broadcast to every
- socket in the scope for multi-device coherence. */
+/* LEGACY — no longer sent. v1's per-row status update: a v2 host carries turn
+ state as `ChatSnapshot.turn_status` / `ChatDelta.turn_status` and a row's
+ own `ChatWindowEntry.status`. Clients ignore a `ServerMessage.chat_update`
+ frame; the message and its tag stay (additive-only). */
 typedef struct _moumantai_v1_ChatUpdateMsg {
     /* 'home' or 'app:<app_id>'. */
     char scope[64];
-    char conversation_id[64];
+    char conversation_id[128];
     /* Message row UUID being updated. */
     char id[64];
     /* New lifecycle status. */
@@ -155,6 +167,9 @@ typedef struct _moumantai_v1_ChatUpdateMsg {
 typedef struct _moumantai_v1_VoiceState {
     /* Current state machine value. */
     moumantai_v1_VoiceStateValue state;
+    /* Staleness stamp for snapshot/delta apply. */
+    bool has_stamp;
+    moumantai_v1_Stamp stamp;
 } moumantai_v1_VoiceState;
 
 /* Server → client request to render pre-generated TTS audio. */
@@ -174,8 +189,11 @@ typedef struct _moumantai_v1_AudioChunkHeader {
     int32_t sample_rate;
     /* True when this is the last chunk in the stream / utterance. */
     bool final;
-    /* Client-generated UUID for idempotent retries — set on the final chunk
- of a client→server upload only. */
+    /* Client-generated UUID for idempotent retries, on the final chunk of a
+ client→server upload. The host keys the transcript's turn by it exactly as
+ it keys a ChatInput by its client_msg_id: a replayed utterance with the
+ same id is acknowledged with the chat window, not run again. Absent or
+ empty means "no id", and every such clip is a new turn. */
     bool has_client_msg_id;
     char client_msg_id[64];
 } moumantai_v1_AudioChunkHeader;
@@ -185,17 +203,23 @@ typedef struct _moumantai_v1_AudioChunkHeader {
 typedef struct _moumantai_v1_ChatInput {
     /* 'home' or 'app:<app_id>'. */
     char scope[64];
-    /* User text (UTF-8, soft-capped per server config). May be empty when
- image_data is set (caption-less image send). */
+    /* User text (UTF-8). No per-message cap beyond the socket's inbound frame
+ limit. May be empty only when image_data is set (caption-less image
+ send); blank text with no image is refused. */
     char text[1024];
     /* Client-generated UUID for idempotent retries from the offline queue. */
     bool has_client_msg_id;
     char client_msg_id[64];
     /* Conversation id snapshot taken at enqueue time (offline-queue path only).
- When set AND non-matching to the server's current active conversation
- for `scope`, the server rejects with `error.code = STALE_CONVERSATION`. */
+
+ Enforced (T7.9). When set AND non-matching to the server's current active
+ conversation for `scope`, the server rejects with
+ `error.code = STALE_CONVERSATION` before spending a turn. Absent or empty
+ is "no claim" and always proceeds. A scope whose conversation has not been
+ bound yet has nothing to mismatch, so a claim against a freshly booted
+ host is accepted rather than refused. */
     bool has_origin_conversation_id;
-    char origin_conversation_id[64];
+    char origin_conversation_id[128];
     /* Inline image attachment. Client should downscale to ~1568px long edge.
  Empty bytes treated as absent. */
     pb_callback_t image_data;
@@ -230,13 +254,13 @@ typedef struct _moumantai_v1_FetchOlderMsg {
     /* 'home' or 'app:<app_id>'. */
     char scope[64];
     /* Exclusive cursor: return entries with seq < before_seq, ordered ascending.
- Set to the oldest seq currently held locally; 0 means "from newest"
- (effectively last `limit` entries — same as ChatWindowMsg without seq
- gating). */
+ Set to the oldest seq currently held locally; 0 (or less) means the
+ newest page — the last `limit` entries. */
     int64_t before_seq;
-    /* Page size. Server clamps to a sane max (e.g., 200). Default 50 if 0. */
+    /* Page size. Server clamps to 200. Default 50 if 0. */
     int32_t limit;
-    /* Thread kind. Unset == CHAT. */
+    /* Ignored by this host: a dev thread's history is fetched by naming the
+ thread's `edit:<draftId>` scope. */
     bool has_kind;
     moumantai_v1_ChatKind kind;
 } moumantai_v1_FetchOlderMsg;
@@ -247,12 +271,12 @@ typedef struct _moumantai_v1_ChatHistoryMsg {
     /* 'home' or 'app:<app_id>'. */
     char scope[64];
     /* Conversation UUID of the entries — used to detect mid-pagination resets. */
-    char conversation_id[64];
+    char conversation_id[128];
     /* Older-than-cursor entries, in ascending seq order. */
     pb_callback_t entries;
     /* True when older entries still exist before the oldest returned. */
     bool has_more;
-    /* Thread kind. Unset == CHAT. */
+    /* Not set by this host (see `FetchOlderMsg.kind`). */
     bool has_kind;
     moumantai_v1_ChatKind kind;
 } moumantai_v1_ChatHistoryMsg;
@@ -261,7 +285,7 @@ typedef struct _moumantai_v1_ChatHistoryMsg {
  detects TodoWrite events and forwards the list; the PWA renders a pinned
  progress card in the dev chat. */
 typedef struct _moumantai_v1_ChatTodosUpdate {
-    /* 'home' or 'app:<app_id>'. */
+    /* 'edit:<draftId>' — the dev thread's own scope. */
     pb_callback_t scope;
     /* Owning dev conversation UUID. */
     pb_callback_t conversation_id;
@@ -332,7 +356,7 @@ extern "C" {
 #define moumantai_v1_ChatWindowEntry_init_default {"", 0, _moumantai_v1_ChatRole_MIN, "", false, "", false, "", false, google_protobuf_Struct_init_default, false, "", false, _moumantai_v1_TurnStatus_MIN, false, "", "", false, "", false, _moumantai_v1_ChatKind_MIN}
 #define moumantai_v1_ChatWindowMsg_init_default  {"", "", {{NULL}, NULL}, false, _moumantai_v1_ChatKind_MIN}
 #define moumantai_v1_ChatUpdateMsg_init_default  {"", "", "", _moumantai_v1_TurnStatus_MIN, false, "", false, "", false, _moumantai_v1_ChatKind_MIN}
-#define moumantai_v1_VoiceState_init_default     {_moumantai_v1_VoiceStateValue_MIN}
+#define moumantai_v1_VoiceState_init_default     {_moumantai_v1_VoiceStateValue_MIN, false, moumantai_v1_Stamp_init_default}
 #define moumantai_v1_TTSRequest_init_default     {""}
 #define moumantai_v1_AudioChunkHeader_init_default {"", _moumantai_v1_AudioFormat_MIN, 0, 0, false, ""}
 #define moumantai_v1_ChatInput_init_default      {"", "", false, "", false, "", {{NULL}, NULL}, false, "", false, _moumantai_v1_ChatKind_MIN}
@@ -345,7 +369,7 @@ extern "C" {
 #define moumantai_v1_ChatWindowEntry_init_zero   {"", 0, _moumantai_v1_ChatRole_MIN, "", false, "", false, "", false, google_protobuf_Struct_init_zero, false, "", false, _moumantai_v1_TurnStatus_MIN, false, "", "", false, "", false, _moumantai_v1_ChatKind_MIN}
 #define moumantai_v1_ChatWindowMsg_init_zero     {"", "", {{NULL}, NULL}, false, _moumantai_v1_ChatKind_MIN}
 #define moumantai_v1_ChatUpdateMsg_init_zero     {"", "", "", _moumantai_v1_TurnStatus_MIN, false, "", false, "", false, _moumantai_v1_ChatKind_MIN}
-#define moumantai_v1_VoiceState_init_zero        {_moumantai_v1_VoiceStateValue_MIN}
+#define moumantai_v1_VoiceState_init_zero        {_moumantai_v1_VoiceStateValue_MIN, false, moumantai_v1_Stamp_init_zero}
 #define moumantai_v1_TTSRequest_init_zero        {""}
 #define moumantai_v1_AudioChunkHeader_init_zero  {"", _moumantai_v1_AudioFormat_MIN, 0, 0, false, ""}
 #define moumantai_v1_ChatInput_init_zero         {"", "", false, "", false, "", {{NULL}, NULL}, false, "", false, _moumantai_v1_ChatKind_MIN}
@@ -394,6 +418,7 @@ extern "C" {
 #define moumantai_v1_ChatUpdateMsg_origin_device_id_tag 6
 #define moumantai_v1_ChatUpdateMsg_kind_tag      7
 #define moumantai_v1_VoiceState_state_tag        1
+#define moumantai_v1_VoiceState_stamp_tag        100
 #define moumantai_v1_TTSRequest_text_tag         1
 #define moumantai_v1_AudioChunkHeader_scope_tag  1
 #define moumantai_v1_AudioChunkHeader_format_tag 2
@@ -485,9 +510,11 @@ X(a, STATIC,   OPTIONAL, UENUM,    kind,              7)
 #define moumantai_v1_ChatUpdateMsg_DEFAULT NULL
 
 #define moumantai_v1_VoiceState_FIELDLIST(X, a) \
-X(a, STATIC,   SINGULAR, UENUM,    state,             1)
+X(a, STATIC,   SINGULAR, UENUM,    state,             1) \
+X(a, STATIC,   OPTIONAL, MESSAGE,  stamp,           100)
 #define moumantai_v1_VoiceState_CALLBACK NULL
 #define moumantai_v1_VoiceState_DEFAULT NULL
+#define moumantai_v1_VoiceState_stamp_MSGTYPE moumantai_v1_Stamp
 
 #define moumantai_v1_TTSRequest_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   text,              1)
@@ -596,11 +623,11 @@ extern const pb_msgdesc_t moumantai_v1_TodoItem_msg;
 #define moumantai_v1_ChatWindowEntry_size        (1408 + google_protobuf_Struct_size)
 #endif
 #define moumantai_v1_AudioChunkHeader_size       145
-#define moumantai_v1_ChatUpdateMsg_size          329
+#define moumantai_v1_ChatUpdateMsg_size          394
 #define moumantai_v1_FetchOlderMsg_size          89
 #define moumantai_v1_ImageChunkHeader_size       163
 #define moumantai_v1_TTSRequest_size             514
-#define moumantai_v1_VoiceState_size             2
+#define moumantai_v1_VoiceState_size             38
 
 #ifdef __cplusplus
 } /* extern "C" */

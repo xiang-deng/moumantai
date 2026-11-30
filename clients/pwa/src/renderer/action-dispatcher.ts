@@ -2,8 +2,10 @@
  * Action dispatcher.
  *
  * Walks an `Action`, resolves `{path: "..."}` placeholders in `args` against
- * face data + itemScope + `$form`, generates a `client_request_id`, and sends
- * an `InvokeToolMsg`. Errors are surfaced via `ServerMessage.error`.
+ * face data + itemScope + `$form`, generates a `client_command_id`, and sends
+ * an `InvokeActionMsg`. The tap identity on the wire is the COMPONENT id, not
+ * the tool name. Outcomes arrive as `UiActionResult`; errors as
+ * `ServerMessage.error`.
  */
 
 import type { Action, ComponentDef } from '@moumantai/protocol/generated/moumantai/v1'
@@ -21,21 +23,17 @@ export interface SurfaceState {
 }
 
 /**
- * Send hook — typed wrapper around the transport's `sendInvokeTool`.
+ * Send hook — typed wrapper around the transport's `sendInvokeAction`.
  * Decoupling the transport keeps the dispatcher testable in isolation.
  */
-export type SendInvokeTool = (
-  toolName: string,
-  args: Record<string, unknown> | undefined,
+export type SendInvokeAction = (
+  actionId: string,
+  inputs: Record<string, unknown> | undefined,
   sourceFaceId: string,
-  clientRequestId: string,
-  /**
-   * Forwarded verbatim from `Action.escalationPrompt`. When the tool reports
-   * missing-required, the server posts this string to chat instead of
-   * burning an LLM turn to phrase the question. Absent → server runs the
-   * normal LLM-driven escalation.
-   */
-  escalationPrompt?: string,
+  clientCommandId: string,
+  appBuild: number,
+  /** App the tapped face belongs to; goes out as `InvokeActionMsg.app_id`. */
+  appId: string,
 ) => void
 
 /**
@@ -97,20 +95,25 @@ export type DispatchFn = (
  * Build the dispatcher. The returned function is what every interactive
  * renderer (`button`, `chip`, `switchToggle` with `action`, etc.) calls
  * on user interaction.
+ *
+ * @param send - the transport hook.
+ * @param appBuildOf - the app BUILD this client last rendered, from
+ *   `FaceUpdateMsg.stamp.generation`. `0` means this client has not rendered a
+ *   stamped face for that app yet, and the tap states no build at all.
  */
-export function createDispatcher(send: SendInvokeTool): DispatchFn {
+export function createDispatcher(
+  send: SendInvokeAction,
+  appBuildOf?: (appId: string) => number,
+): DispatchFn {
   return function dispatch(
     action: Action,
     surface: SurfaceState,
-    _sourceComponentId: string,
+    sourceComponentId: string,
     itemScope?: Record<string, unknown>,
   ): void {
-    if (!action || !action.tool) return
+    if (!action) return
 
     const { appId, faceId } = parseSurfaceId(surface.id)
-
-    // Pull the per-face form scope. No inputs yet → empty object;
-    // `$form` placeholders resolve to undefined and the server rejects clearly.
     const face = useAppStore.getState().apps.get(appId)?.faces.get(faceId)
     const form = face?.form ?? {}
 
@@ -118,8 +121,18 @@ export function createDispatcher(send: SendInvokeTool): DispatchFn {
       ? (resolveArgs(action.args, surface.data, form, itemScope) as Record<string, unknown>)
       : undefined
 
-    const clientRequestId = generateClientRequestId()
-    send(action.tool, resolvedArgs, faceId, clientRequestId, action.escalationPrompt)
+    // `ask` is NOT set here: the component's own `ask_agent` text is what the
+    // server consults when validation fails, and a tap that carries every
+    // required input should just run. The client only sets `ask` when the user
+    // picks "Ask the agent" in the missing-inputs modal.
+    send(
+      sourceComponentId,
+      resolvedArgs,
+      faceId,
+      generateClientRequestId(),
+      appBuildOf?.(appId) ?? 0,
+      appId,
+    )
   }
 }
 

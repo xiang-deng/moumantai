@@ -1,11 +1,15 @@
 // Add `integer`, `real`, etc. to this import (and `import { sql } from 'drizzle-orm'`)
 // when your tables need them — the strict typecheck flags unused imports.
 import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { id, timestamps } from 'moumantai'
+import { id, timestamps } from '@moumantai/app'
 
 // !!! REPLACE (do not extend) the placeholder below with the tables from design.md.
-// If you leave __APP_ID_SNAKE___placeholder in, it will be in the migration SQL
-// and you'll have a dead table in your app forever.
+// If you leave __APP_ID_SNAKE___placeholder in, it ends up in the migration SQL
+// and you have a dead table in your app forever.
+//
+// `...id()` is a UUID text primary key generated on insert.
+// `...timestamps()` adds `created_at` / `updated_at` (ISO-8601 text; `updated_at`
+// is refreshed on every update). Both come from '@moumantai/app'.
 //
 // Example (diet-tracker):
 // export const meals = sqliteTable('meals', {
@@ -17,7 +21,7 @@ import { id, timestamps } from 'moumantai'
 //   ...timestamps(),
 // })
 
-// DELETE THIS PLACEHOLDER before calling the generate_migration tool
+// DELETE THIS PLACEHOLDER before running `moumantai app migrate-gen`
 export const __APP_ID_SNAKE___placeholder = sqliteTable('__APP_ID_SNAKE___placeholder', {
   ...id(),
   note: text('note'),

@@ -2,8 +2,8 @@
 version: '3'
 
 includes:
+  host: { taskfile: ./packages, dir: ./packages }
   protocol: { taskfile: ./shared/protocol, dir: ./shared/protocol }
-  server: { taskfile: ./server, dir: ./server }
   pwa: { taskfile: ./clients/pwa, dir: ./clients/pwa }
   android: { taskfile: ./clients/android, dir: ./clients/android }
   wear-os: { taskfile: ./clients/wear-os, dir: ./clients/wear-os }
@@ -21,6 +21,9 @@ tasks:
   tokens:
     desc: 'Regenerate design tokens for pwa + android + wear-os + esp32'
     cmds: [uv run python scripts/generate-tokens.py]
+  tokens-check:
+    desc: 'Fail if any generated token output is stale (run after editing shared/tokens/)'
+    cmds: [uv run python scripts/generate-tokens.py --check]
   icons:
     desc: 'Regenerate the app icon for every client (PWA favicon/apple-touch/manifest + Android & Wear launcher icons) from branding/icon.source.png'
     cmds: [uv run --with pillow python scripts/gen-icons.py]
@@ -42,32 +45,88 @@ tasks:
   test-form-semantics:
     desc: 'Cross-client conformance: drive server + Android + Wear from shared/protocol/fixtures/form-semantics/spec.json'
     deps:
-      - protocol:server-form-semantics
+      - protocol:host-form-semantics
       - android:test-form-semantics
       - wear-os:test-form-semantics
   test-layout-resolution:
     desc: 'Cross-renderer conformance: drive server + Android + Wear + ESP32 (C host-mode) resolvers from shared/protocol/fixtures/layout-resolution/spec.json'
     deps:
-      - protocol:server-layout-resolution
+      - protocol:host-layout-resolution
       - android:test-layout-resolution
       - wear-os:test-layout-resolution
       - protocol:esp32-layout-resolution
   apps:typecheck:
     desc: 'TypeScript no-emit check on apps/ submodule (validates plugin apps against codegen SDK Options)'
     cmds: [npx tsc --noEmit -p apps/tsconfig.json]
+  e2e:
+    # `with_server.py` owns both processes: it drains their pipes, kills their
+    # whole tree on exit (Windows included) and can restart the host mid-suite
+    # through its control socket. Playwright only drives the browser, which is
+    # why `webServer` is not configured in playwright.config.ts.
+    #
+    # Ports are fixed rather than ephemeral because `MOUMANTAI_PORT` has to be
+    # known before the host starts and `VITE_WS_URL` before the PWA is built.
+    # Override: `MOUMANTAI_PORT=3222 PWA_PORT=4222 task e2e`.
+    #
+    # `--health /healthz` on the host: it binds through `dsh-host-webserver`
+    # while loader rows are still activating, so an open port is not a ready
+    # host. The PWA is a static preview server with no such route, hence `-`.
+    desc: 'Playwright E2E through the real host: install, pair, open, tap, chat (mock LLM), restart recovery'
+    vars:
+      MOUMANTAI_PORT: '{{.MOUMANTAI_PORT | default "3111"}}'
+      PWA_PORT: '{{.PWA_PORT | default "4183"}}'
+    deps: [host:build]
+    cmds:
+      - >-
+        uv run python scripts/with_server.py --temp-dsh-home --timeout 300
+        --label host --server "node clients/pwa/tests/e2e/harness/host.mjs"
+        --port {{.MOUMANTAI_PORT}} --health /healthz
+        --label pwa --server "node clients/pwa/tests/e2e/harness/pwa.mjs"
+        --port {{.PWA_PORT}} --health -
+        --env MOUMANTAI_PORT={{.MOUMANTAI_PORT}}
+        --env PWA_PORT={{.PWA_PORT}}
+        --env PWA_URL=http://127.0.0.1:{{.PWA_PORT}}
+        --env VITE_WS_URL=ws://127.0.0.1:{{.MOUMANTAI_PORT}}
+        --
+        npx playwright test --config clients/pwa/playwright.config.ts {{.CLI_ARGS}}
+  e2e:harness-test:
+    desc: 'Unit-test scripts/with_server.py (process-tree kill, pipe draining, exit codes, control socket)'
+    cmds: [uv run --with pytest -- python -m pytest scripts/tests -q]
   format:
     desc: 'Auto-format every language: Prettier/ruff/clang-format (pre-commit) + Kotlin (Spotless via Gradle)'
     env: { PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }
     cmds:
       - uvx pre-commit run --all-files
       - task: protocol:format
-      - task: android:format
-      - task: wear-os:format
+      - task: kotlin:format
   format:check:
-    desc: 'Verify formatting across every language (CI gate); fails if anything is unformatted'
+    # Non-destructive by construction. The writers are pinned to pre-commit's
+    # `pre-commit` stage and the checkers to its `manual` stage
+    # (`.pre-commit-config.yaml`), so this cannot format the tree it is
+    # inspecting — which the old `pre-commit run --all-files` did, then
+    # reported the diff it had just written as the failure.
+    desc: 'Verify formatting across every language WITHOUT changing a file (CI gate)'
     env: { PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }
     cmds:
-      - uvx pre-commit run --all-files --show-diff-on-failure
+      # No `--show-diff-on-failure`: that flag prints `git diff`, which for a
+      # check-only hook is the whole uncommitted working tree rather than the
+      # formatter's complaint. Each checker already names its own files.
+      - uvx pre-commit run --all-files --hook-stage manual
       - task: protocol:format-check
+      - task: kotlin:format-check
+  kotlin:format:
+    desc: 'Kotlin (Spotless via Gradle) for Android + Wear; no-op without an Android SDK'
+    status: ['test -z "$ANDROID_HOME"']
+    cmds:
+      - task: android:format
+      - task: wear-os:format
+  kotlin:format-check:
+    # `status` here is not a cache check: an unset ANDROID_HOME means there is
+    # no SDK on this machine, and `spotlessCheck` would then fail on the missing
+    # SDK rather than on formatting — a red gate that says nothing about the
+    # code. CI's `format` job installs a JDK and runs it for real.
+    desc: 'Verify Kotlin formatting (Spotless) for Android + Wear; no-op without an Android SDK'
+    status: ['test -z "$ANDROID_HOME"']
+    cmds:
       - task: android:format-check
       - task: wear-os:format-check

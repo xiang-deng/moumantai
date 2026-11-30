@@ -1,10 +1,25 @@
-# Multi-language auto-formatting (bootstrapped per-hook; nothing to install globally).
-#   task format          # apply  (= pre-commit run --all-files)
-#   task format:check    # verify (CI gate)
+# Multi-language formatting and Python lint (bootstrapped per-hook; nothing to
+# install globally).
+#
+#   task format          # apply   (= pre-commit run --all-files)
+#   task format:check    # verify  (= pre-commit run --all-files --hook-stage manual)
 #   pre-commit autoupdate # bump hook versions
 #
-# Exclude generated + vendored trees — formatting them causes permanent gen-check
-# drift. The apps/ submodule is its own repo.
+# The two stages are the point. `stages: [pre-commit]` hooks WRITE and run on
+# `git commit` and on `task format`; `stages: [manual]` hooks only report and
+# run on `task format:check`. Before this split, the CI gate ran the writers
+# and then complained about the diff it had just made — so "verify formatting"
+# modified the working tree, which is not something a gate may do.
+#
+# Both halves come from the same `repo`/`rev` pins, so the checker and the
+# writer can never disagree about what formatted means. Prettier's version is
+# also in the root `devDependencies` (`npx prettier`), and the two must move
+# together.
+#
+# Exclude generated + vendored trees — formatting them causes permanent
+# gen-check drift. The apps/ submodule is its own repo. This block is the ONE
+# place the exclusions live; prettier and ruff also honour their own ignore
+# configuration (`.prettierrc` / `pyproject.toml`) when invoked directly.
 exclude: |
   (?x)^(
     .*/generated/.*|
@@ -15,6 +30,7 @@ exclude: |
     clients/esp32/components/renderer/include/generated_tokens\.h|
     clients/esp32/managed_components/.*|
     apps/.*|
+    docs/.*|
     .*\.bin$|
     package-lock\.json|
     uv\.lock|
@@ -22,22 +38,52 @@ exclude: |
     dist/.*
   )$
 
+# `docs/` above holds demo assets — no code formatter owns anything in it.
+
 repos:
   # TypeScript / JS / JSON / CSS / YAML — NOT Markdown (docs stay as authored).
   - repo: https://github.com/rbubley/mirrors-prettier
     rev: v3.8.3
     hooks:
       - id: prettier
+        stages: [pre-commit]
+        types_or: [ts, tsx, javascript, jsx, json, css, yaml]
+      - id: prettier
+        alias: prettier-check
+        name: prettier (check only)
+        # The hook's own entry is `prettier --write`, and prettier refuses
+        # `--write` together with `--check`, so the entry is replaced rather
+        # than extended with `args`.
+        entry: prettier --check --ignore-unknown
+        stages: [manual]
         types_or: [ts, tsx, javascript, jsx, json, css, yaml]
 
   # Python
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.16
+    rev: v0.16.6
     hooks:
+      # `types_or` is spelled out rather than inherited: `ruff format` READS a
+      # file before it decides the file is not Python, so anything that reaches
+      # it with undecodable bytes fails the run outright.
       - id: ruff-format
+        types_or: [python, pyi, jupyter]
+        stages: [pre-commit]
+      - id: ruff-format
+        alias: ruff-format-check
+        name: ruff format (check only)
+        args: [--check]
+        types_or: [python, pyi, jupyter]
+        stages: [manual]
+      # Lint. No `--fix`, so it never writes and can run on both stages.
+      # Rule selection lives in `pyproject.toml` under `[tool.ruff.lint]`.
+      - id: ruff-check
+        args: [--no-fix]
+        types_or: [python, pyi, jupyter]
 
   # Kotlin (Android + Wear) is handled by Spotless via Gradle — `task android:format` /
-  # `task wear-os:format`. The root `task format` runs both alongside pre-commit.
+  # `task wear-os:format`. The root `task format` runs both alongside pre-commit;
+  # `task format:check` runs them only when an Android SDK is configured, because
+  # Gradle cannot start without one.
 
   # Hand-written ESP32 C only
   - repo: https://github.com/pre-commit/mirrors-clang-format
@@ -45,3 +91,13 @@ repos:
     hooks:
       - id: clang-format
         files: ^clients/esp32/.*\.(c|h)$
+        stages: [pre-commit]
+      - id: clang-format
+        alias: clang-format-check
+        name: clang-format (check only)
+        # Same reason as prettier: the hook's entry is `clang-format -i`, and
+        # `-i` cannot be combined with `--dry-run`.
+        entry: clang-format --dry-run -Werror
+        args: ['-style=file']
+        files: ^clients/esp32/.*\.(c|h)$
+        stages: [manual]

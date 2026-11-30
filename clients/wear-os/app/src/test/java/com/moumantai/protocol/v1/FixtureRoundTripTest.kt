@@ -96,12 +96,21 @@ class FixtureRoundTripTest {
         "VoiceState" -> VoiceState.ADAPTER
         "AudioChunkHeader" -> AudioChunkHeader.ADAPTER
         "ImageChunkHeader" -> ImageChunkHeader.ADAPTER
+        "AppListMsg" -> AppListMsg.ADAPTER
+        "FaceListMsg" -> FaceListMsg.ADAPTER
         "NavigateMsg" -> NavigateMsg.ADAPTER
         "ViewingMsg" -> ViewingMsg.ADAPTER
         "ResetConversationMsg" -> ResetConversationMsg.ADAPTER
         "FaceUpdateMsg" -> FaceUpdateMsg.ADAPTER
         "FetchOlderMsg" -> FetchOlderMsg.ADAPTER
         "ChatHistoryMsg" -> ChatHistoryMsg.ADAPTER
+        "ProjectionSnapshot" -> ProjectionSnapshot.ADAPTER
+        "ProjectionDelta" -> ProjectionDelta.ADAPTER
+        "InvokeActionMsg" -> InvokeActionMsg.ADAPTER
+        "UiActionResult" -> UiActionResult.ADAPTER
+        "UiActionEscalated" -> UiActionEscalated.ADAPTER
+        "ChatInput" -> ChatInput.ADAPTER
+        "ProjectionSnapshotRequest" -> ProjectionSnapshotRequest.ADAPTER
         else -> error("unknown fixture message type: $messageName")
     }
 

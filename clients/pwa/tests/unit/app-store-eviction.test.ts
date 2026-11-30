@@ -55,8 +55,21 @@ function faceOf(appId: string) {
 describe('evictInactiveApps — proximity cache', () => {
   beforeEach(() => useAppStore.getState().reset())
 
-  it('NEIGHBOR_WINDOW is 1', () => {
-    expect(NEIGHBOR_WINDOW).toBe(1)
+  it('evicts with NEIGHBOR_WINDOW, the value App.tsx passes on every swipe', () => {
+    // Asserting `NEIGHBOR_WINDOW === 1` on its own restated the source. This
+    // drives eviction with the exported constant instead, so raising it widens
+    // what this test expects to survive rather than quietly passing.
+    seed(6)
+    useAppStore.getState().evictInactiveApps(2, NEIGHBOR_WINDOW)
+
+    const kept: number[] = []
+    const evicted: number[] = []
+    for (let i = 0; i < 6; i++) {
+      ;(faceOf(`app${i}`)!.components.size > 0 ? kept : evicted).push(i)
+    }
+    expect(kept).toHaveLength(NEIGHBOR_WINDOW * 2 + 1)
+    expect(kept).toEqual([2 - NEIGHBOR_WINDOW, 2, 2 + NEIGHBOR_WINDOW].sort((a, b) => a - b))
+    expect(evicted).not.toContain(2)
   })
 
   it('keeps active + one each side, evicts the rest (radius 1)', () => {

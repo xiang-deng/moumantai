@@ -234,7 +234,7 @@ export function resolveProgressRingTreatment(): VariantSpec {
 }
 
 // ---------------------------------------------------------------------------
-// Layout-default resolution — see shared/protocol/spec.md rule 10.
+// Layout-default resolution — see shared/protocol/spec.md rule 13.
 // Pure function over enums; identical contract across TS / Kotlin / C.
 // ---------------------------------------------------------------------------
 
@@ -443,6 +443,7 @@ export interface CompactHints {
 }
 
 export const COMPACT_HINTS: Readonly<Record<string, CompactHints>> = {
+  Column: { max_body_children: 6 },
   ProgressRing: { max_circular_size_dp: 100 },
   Row: { max_selected_chips: 2, orientation_hint: "collapse_to_column" },
 }

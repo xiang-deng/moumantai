@@ -1,5 +1,5 @@
 ---
-description: Build a new Moumantai mini app in the playground directory
+description: Build a new Moumantai mini app package under apps/
 ---
 $ARGUMENTS
 

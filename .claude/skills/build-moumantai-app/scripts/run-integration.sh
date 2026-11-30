@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# Run the integration test for a given mini app.
-# Usage: bash .claude/skills/build-moumantai-app/scripts/run-integration.sh <app-id>
+# Retired. This ran `cd server && npm test -- --run tests/integration/<app>.test.ts`.
+# There is no `server/`, and per-app integration tests no longer live in the host
+# repo: host tests must not import from `apps/`.
 
-set -euo pipefail
+cat >&2 <<'EOF'
+run-integration.sh is retired.
 
-if [[ $# -lt 1 ]]; then
-  echo "usage: $0 <app-id>" >&2
-  exit 2
-fi
+Host-side gates (from the repo root):
+  task apps:typecheck    # every app in apps/ against the current @moumantai/app
+  task host:test         # the host suite, incl.
+                         #   packages/runtime/tests/composition/real-apps.test.ts
+                         #   which builds a real app out of the submodule and
+                         #   composes it on a booted host
 
-APP_ID="$1"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
-
-cd "$REPO_ROOT/server"
-exec npm test -- --run "tests/integration/${APP_ID}.test.ts"
+App-specific tests belong in the apps repo (moumantai-apps), not here —
+`packages/**/tests` must never import from `apps/`, and its synthetic fixture is
+packages/runtime/tests/fixtures/test-app/.
+EOF
+exit 2

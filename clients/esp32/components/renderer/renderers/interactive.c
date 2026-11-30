@@ -5,6 +5,7 @@
 #include "state.h"
 #include "design_system.h"
 #include "data_model.h"
+#include "interactive.h"
 
 #include <string.h>
 #include <stdbool.h>
@@ -65,8 +66,8 @@ static void on_slider_released(lv_event_t *e) {
         lv_slider_set_value(slider, snapped, LV_ANIM_ON);
 }
 
-static void wire_action(lv_obj_t *obj, const moumantai_v1_Action *action, const char *id, const render_ctx_t *ctx,
-                        lv_event_code_t event_code) {
+void wire_action(lv_obj_t *obj, const moumantai_v1_Action *action, const char *id, const render_ctx_t *ctx,
+                 lv_event_code_t event_code) {
     if (!action)
         return;
     action_ctx_t *actx = calloc(1, sizeof(*actx));

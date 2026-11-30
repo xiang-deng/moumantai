@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.host.json",
+  "compilerOptions": { "rootDir": "src", "outDir": "lib" },
+  "include": ["src"],
+  "references": [
+    { "path": "../../shared/protocol" },
+    { "path": "../app-sdk" },
+    { "path": "../runtime" }
+  ]
+}

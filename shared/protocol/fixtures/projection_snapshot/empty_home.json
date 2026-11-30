@@ -1,0 +1,15 @@
+{
+  "stamp": {
+    "epoch": "1743120000000",
+    "generation": "1",
+    "revision": "0"
+  },
+  "resource": {
+    "kind": "PROJECTION_RESOURCE_KIND_CHAT",
+    "scope": "home"
+  },
+  "chat": {
+    "throughSeq": "-1",
+    "hasMore": false
+  }
+}
