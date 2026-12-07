@@ -291,6 +291,9 @@ export const APP_ID = 'test-app'
 /** The component id of the button the transport fixture adds. */
 export const ADD_BUTTON = 'add_btn'
 
+/** The component id of the phone/panel-only text input (dropped on GLASS). */
+export const NOTE_INPUT = 'note_input'
+
 const temps: string[] = []
 
 /** Remove every temp fixture copy this module made. */
@@ -314,17 +317,18 @@ export function tappableFixture(): string {
   const source = fs.readFileSync(faceFile, 'utf8')
   const withImport = source.replace(
     "import { scaffold, column, text, pathRef } from '@moumantai/app/ui'",
-    "import { scaffold, column, text, button, pathRef } from '@moumantai/app/ui'",
+    "import { scaffold, column, text, button, textField, pathRef } from '@moumantai/app/ui'",
   )
   const withButton = withImport
     .replace(
       "column('content', ['count_label'])",
-      `column('content', ['count_label', '${ADD_BUTTON}'])`,
+      `column('content', ['count_label', '${ADD_BUTTON}', '${NOTE_INPUT}'])`,
     )
     .replace(
       "text('count_label', pathRef('/total')),",
       `text('count_label', pathRef('/total')),
-    button('${ADD_BUTTON}', 'Add note', { action: { tool: 'add_note', args: { content: 'from a tap' } } }),`,
+    button('${ADD_BUTTON}', 'Add note', { action: { tool: 'add_note', args: { content: 'from a tap' } } }),
+    textField('${NOTE_INPUT}', { label: 'Quick note' }),`,
     )
   if (withButton === source) throw new Error('fixture edit did not apply; the face changed shape')
   fs.writeFileSync(faceFile, withButton, 'utf8')

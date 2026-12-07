@@ -4,7 +4,7 @@ about: Something isn't working as expected
 labels: bug
 ---
 
-**Component**: <!-- server / pwa / android / wear-os / esp32 / protocol / apps -->
+**Component**: <!-- server / pwa / android / wear-os / rokid-glasses / esp32 / protocol / apps -->
 
 **What happened**
 <!-- What you saw, and what you expected instead. -->

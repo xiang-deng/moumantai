@@ -12,7 +12,7 @@ tasks:
     desc: 'TypeScript no-emit check'
     cmds: [npm run typecheck]
   gen:
-    desc: 'Regenerate TS + Kotlin (Android & Wear) + C bindings from .proto'
+    desc: 'Regenerate TS + Kotlin (Android, Wear & Rokid Glasses) + C bindings from .proto'
     dir: '{{.ROOT_DIR}}'
     cmds: [uv run python scripts/build-protocol.py]
   gen-fast:

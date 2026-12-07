@@ -541,6 +541,7 @@ async function bootAndDiagnose(
 /** Companion rows added on top of `dsh-plugin` in the DSH Web/Desktop companion leg. */
 const COMPANION_ROWS = [
   'mmt-companion-api',
+  'mmt-dsh-session-bridge',
   'mmt-companion-skill',
   'mmt-companion-tools',
   'mmt-companion-ui',

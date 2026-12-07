@@ -1,6 +1,6 @@
 {
   "name": "@moumantai/dsh-companion",
-  "description": "Moumantai companion bundle for DeepSeek Harness Desktop and Web: Mini-Apps Hub panel, Right Sidebar Phone/Watch live SDUI simulator, device pairing UI, bundled mini-app authoring skill, and coding-agent tools.",
+  "description": "Moumantai companion bundle for DeepSeek Harness Desktop and Web: Mini-Apps Hub panel, Right Sidebar Phone/Watch/Glasses live SDUI simulator, DSH session bridge, device pairing UI, bundled mini-app authoring skill, and coding-agent tools.",
   "version": "0.2.0",
   "license": "MIT",
   "type": "module",
@@ -34,6 +34,10 @@
     "./host-api": {
       "types": "./lib/host-api.d.ts",
       "default": "./lib/host-api.js"
+    },
+    "./session-bridge": {
+      "types": "./lib/session-bridge.d.ts",
+      "default": "./lib/session-bridge.js"
     },
     "./skill": {
       "types": "./lib/skill.d.ts",

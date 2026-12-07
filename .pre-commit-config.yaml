@@ -80,8 +80,9 @@ repos:
         args: [--no-fix]
         types_or: [python, pyi, jupyter]
 
-  # Kotlin (Android + Wear) is handled by Spotless via Gradle — `task android:format` /
-  # `task wear-os:format`. The root `task format` runs both alongside pre-commit;
+  # Kotlin (Android + Wear + Rokid Glasses) is handled by Spotless via Gradle —
+  # `task android:format` / `task wear-os:format` / `task rokid-glasses:format`.
+  # The root `task format` runs all three alongside pre-commit;
   # `task format:check` runs them only when an Android SDK is configured, because
   # Gradle cannot start without one.
 

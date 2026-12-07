@@ -164,6 +164,12 @@ Watch (compact) is not "phone minus rows." It's a different screen with differen
 
 When in doubt on watch: **one number, one label.** 100 / 2000. Ring around it. Done.
 
+## Rokid Glasses HUD notes
+
+- **`DeviceClass.GLASS` always receives `kind: 'compact'`** (monochrome `#40FF5E` waveguide on pure black, 1D temple swipe + tap focus navigation). Keep text concise and contrast-clean without relying on multi-hue semantic fills alone.
+- **7 components are filtered out at fan-out (`COMPONENT_SUPPORT`)**: `Image`, `Fab`, `DateTimeInput`, `Modal`, `TextField`, `Slider`, `Select`. Never make a `compact` face workflow depend on them; voice handles free-form input on glasses.
+- **Vertical stacked options for long choices**: for multi-word options (such as agent prompts or multi-choice selections), use vertical `listItem` rows or full-width stacked cards instead of horizontal pill rows so long labels remain legible without clipping.
+
 ## Resolver-side work beats component-side work
 
 Every time you're tempted to compute in a component (string concat, formatting, conditionals), move it to the resolver. Components bind to paths; resolvers produce shapes.

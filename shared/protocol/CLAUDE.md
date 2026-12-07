@@ -10,7 +10,7 @@ Read [`spec.md`](./spec.md) for layout, workflow, schema-evolution rules (1–13
 
 ```
 1. Edit shared/protocol/proto/moumantai/v1/<file>.proto
-2. task protocol:gen          # TS + Android Kotlin + Wear Kotlin + ESP32 C + SDK options
+2. task protocol:gen          # TS + Android/Wear/Rokid Glasses Kotlin + ESP32 C + SDK options
 3. Review the diff            # all 4 language outputs should change in lockstep
 4. task protocol:lint         # buf STANDARD rules
 5. task protocol:test-cross-language   # TS + Kotlin byte-identical
@@ -21,7 +21,7 @@ Read [`spec.md`](./spec.md) for layout, workflow, schema-evolution rules (1–13
 
 `task protocol:breaking` enforces additive-only across the master baseline.
 
-**Windows iteration shortcut:** the Wire/Gradle Kotlin codegen leg is slow on Windows. Use `task protocol:gen-fast` (TS + C only) while iterating; run the full `task protocol:gen` before committing so Android + Wear bindings stay in lockstep. `task protocol:gen-check` (pre-merge checklist) fails if you forget.
+**Windows iteration shortcut:** the Wire/Gradle Kotlin codegen leg is slow on Windows. Use `task protocol:gen-fast` (TS + C only) while iterating; run the full `task protocol:gen` before committing so Android, Wear, and Rokid Glasses bindings stay in lockstep. `task protocol:gen-check` (pre-merge checklist) fails if you forget.
 
 ## Silent-drop defenses (run all three before merging)
 
@@ -44,7 +44,7 @@ For any PR touching `.proto`, `packages/app-sdk/src/ui/`, `shared/tokens/`, or r
 7. `task protocol:lint-coverage` — renderer drift (allowlist entries must be documented)
 8. `task protocol:lint-layout` — layout-imposing-token drift (renderer leaf files must route through resolver)
 9. `task apps:typecheck` — apps submodule against codegen SDK
-10. `task host:test` / `task pwa:test` / `task android:test` / `task wear-os:test`
+10. `task host:test` / `task pwa:test` / `task android:test` / `task wear-os:test` / `task rokid-glasses:test`
 
 **The `protocol-change-validator` subagent runs all 10 steps — the same list with the same numbers — and reports drift; prefer it over running them by hand.** If a check fails post-merge, fix the drift; never bypass.
 

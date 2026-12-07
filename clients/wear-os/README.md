@@ -83,5 +83,6 @@ components.
 ## See also
 
 - [`clients/android/`](../android) — sibling phone client.
+- [`clients/rokid-glasses/`](../rokid-glasses) — sibling smart glasses HUD client.
 - [`shared/protocol/spec.md`](../../shared/protocol/spec.md) — wire-protocol SSOT.
 - [`shared/protocol/design-system/rendering.md`](../../shared/protocol/design-system/rendering.md) — cross-client renderer contract.

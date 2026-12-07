@@ -3,10 +3,11 @@
 Run via `task icons` (uses `uv run --with pillow`, so Pillow isn't pinned).
 Single source of truth for the app icon across all surfaces:
 
-  PWA      clients/pwa/public/icons/{icon-192,icon-512,icon-maskable-512}.png
-           clients/pwa/public/apple-touch-icon.png, .../favicon.ico
-  Android  clients/android/app/src/main/res/  (adaptive + legacy mipmaps + bg colour)
-  Wear OS  clients/wear-os/app/src/main/res/  (same)
+  PWA            clients/pwa/public/icons/{icon-192,icon-512,icon-maskable-512}.png
+                 clients/pwa/public/apple-touch-icon.png, .../favicon.ico
+  Android        clients/android/app/src/main/res/       (adaptive + legacy mipmaps + bg colour)
+  Wear OS        clients/wear-os/app/src/main/res/       (same)
+  Rokid Glasses  clients/rokid-glasses/app/src/main/res/ (same)
 
 The adaptive/maskable foreground places the artwork in the inner safe zone on a
 background of the source's own corner colour, so circular/squircle masks never
@@ -101,7 +102,8 @@ def write_android(res: Path) -> None:
 
 write_android(ROOT / "clients/android/app/src/main/res")
 write_android(ROOT / "clients/wear-os/app/src/main/res")
+write_android(ROOT / "clients/rokid-glasses/app/src/main/res")
 
 print(
-    f"Generated PWA + Android + Wear icons from {SRC.relative_to(ROOT)} (background {bg_hex})"
+    f"Generated PWA + Android + Wear + Rokid Glasses icons from {SRC.relative_to(ROOT)} (background {bg_hex})"
 )

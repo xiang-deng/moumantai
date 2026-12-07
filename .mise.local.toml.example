@@ -2,7 +2,8 @@
 # mise auto-merges .mise.toml + .mise.local.toml; values here override the base.
 
 [env]
-# Android SDK install dir (Studio / sdkmanager). Examples:
+# Android SDK install dir (Studio / sdkmanager) shared by android, wear-os, and rokid-glasses.
+# Ensure platform-tools (`adb`) is on PATH. Examples:
 #   Windows: "C:/Software/Android/SDK"
 #   macOS:   "~/Library/Android/sdk"
 #   Linux:   "~/Android/Sdk"

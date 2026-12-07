@@ -61,7 +61,7 @@ Before you change or add anything, READ the actual thing you depend on and confi
 
 ## 3. Think about UX before editing
 
-Before changing a face, consider: what is the user's workflow? How does this face fit the app's journey? Is there a similar widget in another installed app you can mirror? Faces render on phones AND on tiny ESP32/Wear screens — keep `compact` variants readable on small screens.
+Before changing a face, consider: what is the user's workflow? How does this face fit the app's journey? Is there a similar widget in another installed app you can mirror? Faces render on phones AND on tiny Wear OS / Rokid Glasses / ESP32 screens — keep `compact` variants readable on small screens.
 
 ## 4. Use `todo_write` for multi-step work
 
@@ -130,4 +130,4 @@ Call `request_promote_review({ summary })` with a one-paragraph summary covering
 
 ## Reference apps (read-only)
 
-`spend-tracker` (filtered list + params), `diet-tracker` (daily goal + progress), `scoreboard` (parameterized face with `view_<id>` steering), `todo` (list + mutations). Read their `index.ts`, `schema.ts`, `faces/`, and `tools/` for the exact framework API — they are the canonical examples.
+`spend-tracker` (filtered list + params), `diet-tracker` (daily goal + progress), `scoreboard` (parameterized face with `view_<id>` steering), `todo` (list + mutations), `agent-deck` (2-face list/detail session controller), `field-lens` (POV scorecards + rules), `market-pulse` (live HTTP + sparklines). Read their `index.ts`, `schema.ts`, `faces/`, and `tools/` for the exact framework API — they are the canonical examples.

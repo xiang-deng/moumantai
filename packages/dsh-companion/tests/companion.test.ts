@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
 import { detectDeviceAddresses } from '../src/network.ts'
+import { deviceClassLabel } from '../src/host-api.ts'
+import { DeviceClass } from '@moumantai/protocol/generated/moumantai/v1'
 import * as skillPlugin from '../src/skill.ts'
 import { initCompanionProfile, COMPANION_BUNDLES, DSH_WEB_BUNDLES } from '@moumantai/cli'
 
@@ -61,5 +63,14 @@ describe('@moumantai/dsh-companion', () => {
     } finally {
       rmSync(tmp, { recursive: true, force: true })
     }
+  })
+
+  it('deviceClassLabel maps all protocol DeviceClass enum variants accurately', () => {
+    expect(deviceClassLabel(DeviceClass.PHONE)).toBe('phone')
+    expect(deviceClassLabel(DeviceClass.WATCH)).toBe('watch')
+    expect(deviceClassLabel(DeviceClass.GLASS)).toBe('glass')
+    expect(deviceClassLabel(DeviceClass.IOT_SMALL)).toBe('iot')
+    expect(deviceClassLabel(DeviceClass.HMI_PANEL)).toBe('hmi-panel')
+    expect(deviceClassLabel(undefined)).toBeUndefined()
   })
 })

@@ -3,7 +3,7 @@
  *
  * Three tabs:
  *   1. Apps    — live interactive SDUI face (Expanded or round Watch Compact) +
- *                live in-app chat synced across Desktop, PWA, Phone, Watch, ESP32.
+ *                live in-app chat synced across Desktop, PWA, Phone, Watch, Rokid Glasses, and ESP32.
  *   2. Devices — LAN/Tailscale URLs, 1-click pairing window, live pending device
  *                approval codes, and paired device management.
  *   3. Catalog — search app registries & 1-click install, or link a local checkout.
@@ -267,7 +267,8 @@ export function MiniAppsPage({
             )}
           </div>
           <div style={{ fontSize: 12, opacity: 0.68, marginTop: 2 }}>
-            Build once in DSH Desktop · use live on Desktop, PWA, Android, Wear OS &amp; ESP32
+            Build once in DSH Desktop · use live on Desktop, PWA, Android, Wear OS, Rokid Glasses
+            &amp; ESP32
           </div>
         </div>
 
@@ -286,7 +287,7 @@ export function MiniAppsPage({
               cursor: 'pointer',
             }}
           >
-            Dock Phone/Watch Preview
+            Dock Device Preview
           </button>
           <button
             type="button"
@@ -1059,8 +1060,8 @@ export function MiniAppsPage({
             >
               <div style={{ fontSize: 14, fontWeight: 600 }}>Device Pairing</div>
               <div style={{ fontSize: 12, opacity: 0.7 }}>
-                Open a 5-minute enrollment window so your Android phone, Wear OS watch, PWA, or
-                ESP32 can connect and request approval.
+                Open a 5-minute enrollment window so your Android phone, Wear OS watch, Rokid
+                Glasses, PWA, or ESP32 can connect and request approval.
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
                 {pairingActive ? (
@@ -1123,7 +1124,7 @@ export function MiniAppsPage({
             >
               <div style={{ fontSize: 14, fontWeight: 600 }}>Device Socket Endpoints</div>
               <div style={{ fontSize: 11, opacity: 0.68 }}>
-                Point Android, Wear OS, PWA, or ESP32 at one of these addresses:
+                Point Android, Wear OS, Rokid Glasses, PWA, or ESP32 at one of these addresses:
               </div>
               {(status?.addresses ?? []).map((addr) => (
                 <div
@@ -1152,7 +1153,7 @@ export function MiniAppsPage({
             {devices.length === 0 && (
               <div style={{ fontSize: 12, opacity: 0.65 }}>
                 No devices yet. Open a pairing window above and connect from PWA, Android, Wear OS,
-                or ESP32.
+                Rokid Glasses, or ESP32.
               </div>
             )}
             {devices.map((dev) => (

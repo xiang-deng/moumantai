@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: '3'
+vars:
+  WORKSPACE_ID: rokid-glasses
+  WORKSPACE_NAME: 'Rokid Glasses (YodaOS-Sprite)'
+  WORKSPACE_TYPE: client
+  FORM_FACTOR: glass
+  PLATFORM: yodaos-android12
+  APP_ID: com.moumantai.glasses
+  MIN_SDK: 28
+  TARGET_SDK: 32
+  COMPILE_SDK: 36
+  STACK: 'Kotlin 2.0.21 + Compose (BoM 2024.10.01) + AGP 8.7.3 + Camera2'
+  GRADLEW: '{{if eq OS "windows"}}{{.TASKFILE_DIR}}/gradlew.bat{{else}}./gradlew{{end}}'
+  ADB: 'adb'
+tasks:
+  build:
+    desc: 'Build debug APK (pass HOST=ws://<lan-ip>:3000 to bake a default host URL for sideloading)'
+    cmds: ['{{.GRADLEW}} :app:assembleDebug {{if .HOST}}-PhostUrl={{.HOST}}{{end}}']
+  install:
+    desc: 'Install debug APK to connected glasses (USB or wireless ADB)'
+    cmds: ['{{.GRADLEW}} :app:installDebug']
+  launch:
+    desc: 'Launch Moumantai Glasses on the connected ADB device (pass HOST=ws://<ip>:3000 to set server URL)'
+    cmds:
+      - '{{.ADB}} shell am start -n {{.APP_ID}}/.GlassesMainActivity {{if .HOST}}--es host_url "{{.HOST}}"{{end}}'
+  connect:
+    desc: 'Connect wireless ADB to Rokid Glasses (usage: task rokid-glasses:connect IP=192.168.1.x [PORT=5555])'
+    requires:
+      vars: [IP]
+    vars:
+      PORT: '{{.PORT | default "5555"}}'
+    cmds:
+      - '{{.ADB}} connect {{.IP}}:{{.PORT}}'
+      - '{{.ADB}} devices'
+  logs:
+    desc: 'Stream Moumantai Glasses logcat from connected ADB device'
+    cmds: ['{{.ADB}} logcat -s GlassesMain:V GlassesTransport:V GlassesInput:V GlassesCamera:V GlassesMic:V AndroidRuntime:E']
+  test:
+    desc: 'Run JVM unit tests'
+    cmds: ['{{.GRADLEW}} :app:testDebugUnitTest']
+  format:
+    desc: 'Auto-format Kotlin (Spotless + ktlint from Maven)'
+    cmds: ['{{.GRADLEW}} :app:spotlessApply']
+  format-check:
+    desc: 'Verify Kotlin formatting (Spotless + ktlint); CI gate'
+    cmds: ['{{.GRADLEW}} :app:spotlessCheck']
+  clean:
+    desc: 'Gradle clean'
+    cmds: ['{{.GRADLEW}} clean']

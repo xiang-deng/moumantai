@@ -7,6 +7,7 @@ includes:
   pwa: { taskfile: ./clients/pwa, dir: ./clients/pwa }
   android: { taskfile: ./clients/android, dir: ./clients/android }
   wear-os: { taskfile: ./clients/wear-os, dir: ./clients/wear-os }
+  rokid-glasses: { taskfile: ./clients/rokid-glasses, dir: ./clients/rokid-glasses }
   esp32: { taskfile: ./clients/esp32, dir: ./clients/esp32 }
 
 tasks:
@@ -25,7 +26,7 @@ tasks:
     desc: 'Fail if any generated token output is stale (run after editing shared/tokens/)'
     cmds: [uv run python scripts/generate-tokens.py --check]
   icons:
-    desc: 'Regenerate the app icon for every client (PWA favicon/apple-touch/manifest + Android & Wear launcher icons) from branding/icon.source.png'
+    desc: 'Regenerate the app icon for every client (PWA + Android, Wear OS & Rokid Glasses launcher icons) from branding/icon.source.png'
     cmds: [uv run --with pillow python scripts/gen-icons.py]
   lint:tokens:
     desc: 'Drift guard: assert compact + expanded token profiles declare the same keys and identical invariant values'
@@ -115,18 +116,20 @@ tasks:
       - task: protocol:format-check
       - task: kotlin:format-check
   kotlin:format:
-    desc: 'Kotlin (Spotless via Gradle) for Android + Wear; no-op without an Android SDK'
+    desc: 'Kotlin (Spotless via Gradle) for Android + Wear + Rokid Glasses; no-op without an Android SDK'
     status: ['test -z "$ANDROID_HOME"']
     cmds:
       - task: android:format
       - task: wear-os:format
+      - task: rokid-glasses:format
   kotlin:format-check:
     # `status` here is not a cache check: an unset ANDROID_HOME means there is
     # no SDK on this machine, and `spotlessCheck` would then fail on the missing
     # SDK rather than on formatting — a red gate that says nothing about the
     # code. CI's `format` job installs a JDK and runs it for real.
-    desc: 'Verify Kotlin formatting (Spotless) for Android + Wear; no-op without an Android SDK'
+    desc: 'Verify Kotlin formatting (Spotless) for Android + Wear + Rokid Glasses; no-op without an Android SDK'
     status: ['test -z "$ANDROID_HOME"']
     cmds:
       - task: android:format-check
       - task: wear-os:format-check
+      - task: rokid-glasses:format-check

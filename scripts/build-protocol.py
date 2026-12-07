@@ -6,6 +6,7 @@ SSOT: `shared/protocol/proto/moumantai/v1/*.proto`. Invokes:
   2. nanopb_generator       — *.proto → C (.pb.h / .pb.c)
   3. ./gradlew generateProtos — Square Wire → Kotlin (android)
   4. ./gradlew generateProtos — Square Wire → Kotlin (wear-os)
+  5. ./gradlew generateProtos — Square Wire → Kotlin (rokid-glasses)
   then build-sdk-options.ts — ComponentDef → app-sdk options/factory
 
 Usage:
@@ -13,7 +14,7 @@ Usage:
   uv run python scripts/build-protocol.py --check     # exit 1 if stale; writes nothing
   uv run python scripts/build-protocol.py --skip-wire # TS + C only (no JVM)
 
-Steps 1-4 always generate into a temp staging directory. `--check` diffs the
+Steps 1-5 always generate into a temp staging directory. `--check` diffs the
 stage against the tree and never touches it (a gate must not write — it used to
 regenerate in place and report the diff it had just made); the default mode
 mirrors the stage into the tree, which also deletes a generated file whose
@@ -48,9 +49,11 @@ ESP32_OUT = (
 # and emits Kotlin at the matching path below it. Output is committed to git.
 ANDROID_JAVA = ROOT / "clients" / "android" / "app" / "src" / "main" / "java"
 WEAR_JAVA = ROOT / "clients" / "wear-os" / "app" / "src" / "main" / "java"
+GLASSES_JAVA = ROOT / "clients" / "rokid-glasses" / "app" / "src" / "main" / "java"
 JAVA_PACKAGE_DIR = Path("com") / "moumantai" / "protocol" / "v1"
 ANDROID_OUT = ANDROID_JAVA / JAVA_PACKAGE_DIR
 WEAR_OUT = WEAR_JAVA / JAVA_PACKAGE_DIR
+GLASSES_OUT = GLASSES_JAVA / JAVA_PACKAGE_DIR
 NANOPB_OPTIONS = PROTO_DIR / "moumantai" / "v1" / "nanopb.options"
 
 HEADER = "// AUTO-GENERATED from shared/protocol/proto/ — do not hand-edit"
@@ -132,7 +135,7 @@ def find_nanopb_generator() -> list[str]:
 
 def run_buf_generate(stage: Path) -> None:
     """Invoke `buf generate`; protoc-gen-es emits TS."""
-    print("\n[1/4] buf generate -> TypeScript")
+    print("\n[1/5] buf generate -> TypeScript")
     # Invoked from repo root so buf.gen.yaml plugin paths resolve correctly;
     # `--output` prefixes the template's `out` with the stage.
     cmd = find_buf() + [
@@ -177,7 +180,7 @@ def write_ts_index(v1_dir: Path) -> None:
 
 def run_nanopb(stage: Path) -> None:
     """Invoke nanopb_generator for the ESP32 C target."""
-    print("\n[2/4] nanopb_generator -> C")
+    print("\n[2/5] nanopb_generator -> C")
     out_dir = staged(stage, ESP32_OUT)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -245,7 +248,7 @@ def _find_google_struct_proto() -> Path | None:
 
 
 def run_wire(client_dir: Path, java_root: Path, label: str, step: str) -> None:
-    """Invoke `./gradlew :app:generateProtos` for a Wire-enabled Android/Wear workspace.
+    """Invoke `./gradlew :app:generateProtos` for a Wire-enabled Android/Wear/Rokid Glasses workspace.
 
     `-PwireOut` points the client's `wire { kotlin { out } }` block at
     `java_root`; without it the block writes `src/main/java` as a plain build does.
@@ -292,10 +295,16 @@ def generate(stage: Path, skip_wire: bool) -> None:
     run_nanopb(stage)
     if not skip_wire:
         run_wire(
-            ROOT / "clients" / "android", staged(stage, ANDROID_JAVA), "android", "3/4"
+            ROOT / "clients" / "android", staged(stage, ANDROID_JAVA), "android", "3/5"
         )
         run_wire(
-            ROOT / "clients" / "wear-os", staged(stage, WEAR_JAVA), "wear-os", "4/4"
+            ROOT / "clients" / "wear-os", staged(stage, WEAR_JAVA), "wear-os", "4/5"
+        )
+        run_wire(
+            ROOT / "clients" / "rokid-glasses",
+            staged(stage, GLASSES_JAVA),
+            "rokid-glasses",
+            "5/5",
         )
 
 
@@ -303,7 +312,7 @@ def output_roots(skip_wire: bool) -> tuple[Path, ...]:
     """The tree directories the stage stands for. Each holds generated files only."""
     if skip_wire:
         return (TS_OUT, ESP32_OUT)
-    return (TS_OUT, ESP32_OUT, ANDROID_OUT, WEAR_OUT)
+    return (TS_OUT, ESP32_OUT, ANDROID_OUT, WEAR_OUT, GLASSES_OUT)
 
 
 # ---------------------------------------------------------------------------

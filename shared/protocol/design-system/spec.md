@@ -35,7 +35,7 @@ YAML at runtime. TypeScript names below; `DesignSystem.kt` and
 - `shared/tokens/` — the numeric token profiles the catalog's spacing and
   sizing names resolve against.
 - Consumers: `packages/app-sdk` (authoring + face validation), the PWA
-  renderer, the Android / Wear renderers, the ESP32 renderer.
+  renderer, the Android / Wear renderers, the ESP32 renderer (Rokid Glasses uses a monochrome HUD flattener with a curated subset).
 
 ## Constraints
 

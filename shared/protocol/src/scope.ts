@@ -59,7 +59,7 @@ export function appIdToScope(appId: string): string {
  * The ONLY thing that should turn a wire string into a scope. It is strict on
  * purpose: `'spend-tracker'` is rejected rather than repaired, because a
  * "helpful" coercion is what hides a client bug until it shows up as a device
- * that stopped receiving updates. All four clients send canonical scopes, so
+ * that stopped receiving updates. All five clients send canonical scopes, so
  * anything else is a bug or a probe, and both deserve an error.
  *
  * @param raw - the string as it arrived.

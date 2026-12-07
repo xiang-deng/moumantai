@@ -139,11 +139,11 @@ describe('face variants and device filtering', () => {
     expect(components).toEqual([])
   })
 
-  it('filterComponentsForDevice keeps Glass to what Glass renders', async () => {
+  it('filterComponentsForDevice keeps Glass to HUD-safe components (drops Image)', async () => {
     plane = await mountApp()
     const all = plane.ctx.mmtFaces.componentsFor('notes', 'list', SizeClass.EXPANDED)
     const glass = filterComponentsForDevice(all, DeviceClass.GLASS)
-    expect(glass.map((c) => c.id)).toEqual(['root', 'title'])
+    expect(glass.map((c) => c.id)).toEqual(['root', 'title', 'add'])
   })
 })
 

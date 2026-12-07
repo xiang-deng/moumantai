@@ -886,7 +886,7 @@ class DeviceServer extends Service implements VoiceRelayClientStore {
       {
         deviceId,
         sessionId: crypto.randomUUID(),
-        sizeClass: classifyWidth(profile.width),
+        sizeClass: classifyWidth(profile.width, profile.deviceClass),
         deviceClass: profile.deviceClass,
       },
       this.config.backpressureThresholdBytes,

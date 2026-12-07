@@ -42,12 +42,11 @@ This is an early-stage, self-hosted project. A few things worth knowing:
   `ctx.credentials.set` in `.credentials.yaml`; the install record keeps the
   declared names and nothing else.
 - **Pairing is on by default.** The host accepts only allowlisted devices —
-  `pairingRequired` is a key of the `moumantai-device-server` settings namespace
-  and its schema default is `true`. An unknown device is recorded only while an
-  enrollment window is open, and a window is capped at one day
-  (`moumantai device pair --minutes N`, up to 1440; `--minutes 0` closes it).
-  With pairing off, every `hello` is admitted — treat it as a localhost-only
-  convenience, not a hardening knob.
+  `pairingRequired` is a key of the `mmt-device-server` row config (default
+  `true`). An unknown device is recorded only while an enrollment window is
+  open, and a window is capped at one day (`moumantai device pair --minutes N`,
+  up to 1440; `--minutes 0` closes it). With pairing off, every `hello` is
+  admitted — treat it as a localhost-only convenience, not a hardening knob.
 - **A device id both names and authenticates a device — deliberately.** Pairing
   allowlists an id, and presenting that id is the whole credential: there is no
   per-device secret. Two consequences worth stating plainly. Revocation assumes
@@ -62,7 +61,8 @@ This is an early-stage, self-hosted project. A few things worth knowing:
   it at handshake.
 - **The settings document holds no secrets.** Operator knobs (pairing, allowed
   origins, the pre-auth caps, the rate-limit budgets, the enrollment window) and
-  the configured app registries live in `$DSH_HOME/settings.yaml`, resolved
+  the configured app registries live in the active profile's `cordis.patch.yml`
+  (with one-time auto-import from legacy `$DSH_HOME/settings.yaml`), resolved
   schema default → the row's composition `base` → that file. Values there are
   configuration, not credentials: the harness keeps credential _references_
   (environment-variable names) in settings and the values in
@@ -73,9 +73,9 @@ This is an early-stage, self-hosted project. A few things worth knowing:
   same-origin policy stopping the connection, so any page on the internet could
   otherwise open a socket to a host it can reach. The upgrade is therefore
   refused unless the origin is the same host the client already reached, or
-  loopback on any port; `allowedOrigins` in the `moumantai-device-server`
-  namespace overrides that with an exact list (`'*'` disables the check). A request with
-  **no** `Origin` is a native client — the Android app, the watch, the ESP32
+  loopback on any port; `allowedOrigins` on `mmt-device-server` overrides that
+  with an exact list (`'*'` disables the check). A request with **no** `Origin`
+  is a native client — the Android app, the watch, Rokid Glasses, the ESP32
   panel — and is allowed.
 - **The admin API is loopback-only and token-gated.** It runs in an isolated
   Cordis realm on its own `127.0.0.1` listener with an OS-assigned port, and a
@@ -133,6 +133,16 @@ This is an early-stage, self-hosted project. A few things worth knowing:
   it is the audit record of what was asked for, and what lets the agent see an
   action you took by hand — but it means the session log is as sensitive as the
   app data itself.
+- **`mmt-dsh-session-bridge` shares the device-pairing trust boundary.** When
+  `@moumantai/dsh-companion` runs in DSH Desktop or DSH Web,
+  `mmt-dsh-session-bridge` exposes live DSH coding sessions in-process so paired
+  Moumantai devices running `agent-deck` can answer prompts, approve tool calls,
+  send follow-ups, and cancel turns. Keep pairing enabled whenever exposing the
+  device socket beyond loopback.
+- **Rokid Glasses debug HTTP server is debug-only.** The client's local HTTP
+  inspection listener on `:8765` (`/`, `/photo.jpg`, `/screen.png`,
+  `/set-host`) runs only in `BuildConfig.DEBUG` builds while the foreground
+  Activity is active, and is disabled in release builds.
 
 Reports that depend on disabling built-in protections (e.g. running with
 pairing off, or `allowedOrigins: ['*']`, on a public network), or on a plugin

@@ -5,6 +5,7 @@
 >
 > Audience: **renderer implementers** — engineers adding/maintaining the
 > Compose phone, Compose Wear, web (CSS), or LVGL ESP32 renderer.
+> (Rokid Glasses uses a dedicated monochrome HUD flattener in `clients/rokid-glasses/.../GlassesFaceFlattener.kt`.)
 > Face authors: see `authoring.md` instead.
 
 ## What this is
@@ -211,7 +212,8 @@ update both the renderer and this doc.
 ## Conformance fixture obligation
 
 Every fixture row in `shared/protocol/fixtures/layout-resolution/spec.json`
-is binding across all 4 renderers (web + phone + wear + ESP32). Adding a
+is binding across all 4 renderers (web + phone + wear + ESP32; Rokid
+Glasses uses a dedicated monochrome HUD flattener with a curated component subset). Adding a
 new component or container to the catalog requires adding fixture rows
 covering at minimum:
 

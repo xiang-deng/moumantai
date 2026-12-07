@@ -1,17 +1,34 @@
 /**
- * Right Sidebar live Phone (`EXPANDED`) + Round Watch (`COMPACT`) simulator
- * tab for Moumantai mini-apps. Docks beside any DSH coding conversation and
- * auto-refreshes over SSE whenever files rebuild or another device mutates data.
+ * Right Sidebar live Phone (`EXPANDED`) + Round Watch (`COMPACT`) + Rokid
+ * Glasses HUD (`COMPACT`) simulator tab for Moumantai mini-apps. Docks beside
+ * any DSH coding conversation and auto-refreshes over SSE whenever files
+ * rebuild or another device mutates data.
  */
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import type {
   CompanionAppSummary,
   CompanionResolvedFace,
   CompanionStatus,
-  ViewportSize,
+  JsonComponentDef,
 } from '../types.ts'
 import type { CompanionClient } from './api.ts'
 import { SduiFaceView } from './sdui-renderer.tsx'
+
+const GLASS_EXCLUDED_KEYS = [
+  'image',
+  'fab',
+  'dateTimeInput',
+  'modal',
+  'textField',
+  'slider',
+  'select',
+] as const
+
+function filterForGlassesPreview(components: readonly JsonComponentDef[]): JsonComponentDef[] {
+  return components.filter((c) => !GLASS_EXCLUDED_KEYS.some((key) => key in c))
+}
+
+type SimulatorMode = 'both' | 'expanded' | 'compact' | 'glasses'
 
 export interface SimulatorTabInjected {
   readonly client: CompanionClient
@@ -29,7 +46,7 @@ export function SimulatorTab({ client }: SimulatorTabInjected): React.ReactEleme
   const [apps, setApps] = useState<readonly CompanionAppSummary[]>([])
   const [selectedApp, setSelectedApp] = useState<string>('home')
   const [selectedFace, setSelectedFace] = useState<string | undefined>(undefined)
-  const [mode, setMode] = useState<'both' | ViewportSize>('both')
+  const [mode, setMode] = useState<SimulatorMode>('both')
   const [expandedFace, setExpandedFace] = useState<CompanionResolvedFace | null>(null)
   const [compactFace, setCompactFace] = useState<CompanionResolvedFace | null>(null)
   const [busyAction, setBusyAction] = useState<string | null>(null)
@@ -57,13 +74,13 @@ export function SimulatorTab({ client }: SimulatorTabInjected): React.ReactEleme
   const loadFaces = useCallback(async () => {
     setError(null)
     try {
+      const wantsExpanded = mode === 'both' || mode === 'expanded'
+      const wantsCompact = mode === 'both' || mode === 'compact' || mode === 'glasses'
       const [exp, cmp] = await Promise.all([
-        mode === 'compact'
-          ? Promise.resolve(null)
-          : client.getFace(selectedApp, selectedFace, 'expanded'),
-        mode === 'expanded'
-          ? Promise.resolve(null)
-          : client.getFace(selectedApp, selectedFace, 'compact'),
+        wantsExpanded
+          ? client.getFace(selectedApp, selectedFace, 'expanded')
+          : Promise.resolve(null),
+        wantsCompact ? client.getFace(selectedApp, selectedFace, 'compact') : Promise.resolve(null),
       ])
       if (exp) setExpandedFace(exp)
       if (cmp) setCompactFace(cmp)
@@ -127,7 +144,14 @@ export function SimulatorTab({ client }: SimulatorTabInjected): React.ReactEleme
 
   const activeSummary = apps.find((a) => a.appId === selectedApp)
   const assetOrigin = status ? `http://127.0.0.1:${status.devicePort}` : undefined
-  const faceTabs = expandedFace?.faces ?? compactFace?.faces ?? []
+  const faceTabs =
+    mode === 'compact' || mode === 'glasses'
+      ? (compactFace?.faces ?? expandedFace?.faces ?? [])
+      : (expandedFace?.faces ?? compactFace?.faces ?? [])
+  const glassesComponents = useMemo(
+    () => (compactFace ? filterForGlassesPreview(compactFace.components) : []),
+    [compactFace],
+  )
 
   return (
     <div
@@ -149,6 +173,8 @@ export function SimulatorTab({ client }: SimulatorTabInjected): React.ReactEleme
           onChange={(e) => {
             setSelectedApp(e.target.value)
             setSelectedFace(undefined)
+            setExpandedFace(null)
+            setCompactFace(null)
           }}
           style={{
             flex: 1,
@@ -169,7 +195,7 @@ export function SimulatorTab({ client }: SimulatorTabInjected): React.ReactEleme
           ))}
         </select>
         <div style={{ display: 'flex', gap: 4 }}>
-          {(['both', 'expanded', 'compact'] as const).map((m) => (
+          {(['both', 'expanded', 'compact', 'glasses'] as const).map((m) => (
             <button
               key={m}
               type="button"
@@ -185,7 +211,13 @@ export function SimulatorTab({ client }: SimulatorTabInjected): React.ReactEleme
                 cursor: 'pointer',
               }}
             >
-              {m === 'both' ? 'Both' : m === 'expanded' ? 'Phone' : 'Watch'}
+              {m === 'both'
+                ? 'Both'
+                : m === 'expanded'
+                  ? 'Phone'
+                  : m === 'compact'
+                    ? 'Watch'
+                    : 'Glasses'}
             </button>
           ))}
         </div>
@@ -315,7 +347,7 @@ export function SimulatorTab({ client }: SimulatorTabInjected): React.ReactEleme
           paddingBottom: 16,
         }}
       >
-        {mode !== 'compact' && expandedFace && (
+        {(mode === 'both' || mode === 'expanded') && expandedFace && (
           <div style={{ width: '100%', maxWidth: 360 }}>
             <div style={{ fontSize: 11, fontWeight: 600, opacity: 0.65, marginBottom: 6 }}>
               Phone / PWA (Expanded) — {expandedFace.label}
@@ -346,7 +378,7 @@ export function SimulatorTab({ client }: SimulatorTabInjected): React.ReactEleme
           </div>
         )}
 
-        {mode !== 'expanded' && compactFace && (
+        {(mode === 'both' || mode === 'compact') && compactFace && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
             <div style={{ fontSize: 11, fontWeight: 600, opacity: 0.65, marginBottom: 6 }}>
               Wear OS Watch (Compact) — {compactFace.label}
@@ -381,6 +413,48 @@ export function SimulatorTab({ client }: SimulatorTabInjected): React.ReactEleme
                   void handleAction(compactFace.faceId, actionId, inputs)
                 }
               />
+            </div>
+          </div>
+        )}
+
+        {mode === 'glasses' && compactFace && (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <div style={{ fontSize: 11, fontWeight: 600, opacity: 0.65, marginBottom: 6 }}>
+              Rokid Glasses HUD (Compact · 480×640) — {compactFace.label}
+            </div>
+            <div
+              style={{
+                width: 240,
+                height: 320,
+                borderRadius: 18,
+                background: '#050906',
+                color: '#40FF5E',
+                border: '3px solid #1E3A24',
+                padding: 12,
+                boxSizing: 'border-box',
+                overflow: 'auto',
+                boxShadow: '0 8px 24px rgba(0,0,0,0.42)',
+              }}
+            >
+              <div
+                style={{
+                  color: '#40FF5E',
+                  filter: 'grayscale(1) sepia(1) hue-rotate(76deg) saturate(3.2) brightness(1.06)',
+                }}
+              >
+                <SduiFaceView
+                  surfaceId={`${compactFace.appId}:${compactFace.faceId}:glasses`}
+                  components={glassesComponents}
+                  data={compactFace.data}
+                  size="compact"
+                  seedColor="#40FF5E"
+                  assetOrigin={assetOrigin}
+                  busyActionId={busyAction}
+                  onAction={(actionId, inputs) =>
+                    void handleAction(compactFace.faceId, actionId, inputs)
+                  }
+                />
+              </div>
             </div>
           </div>
         )}

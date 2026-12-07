@@ -1,6 +1,6 @@
 {
   "name": "moumantai",
-  "description": "Self-hosted runtime for personal, agent-assisted apps across browsers, phones, watches, and embedded displays.",
+  "description": "Self-hosted runtime for personal, agent-assisted apps across browsers, phones, watches, smart glasses, and embedded displays.",
   "private": true,
   "version": "0.2.0",
   "license": "MIT",

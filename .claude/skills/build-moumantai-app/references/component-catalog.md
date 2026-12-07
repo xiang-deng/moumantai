@@ -10,14 +10,16 @@
 > regenerated from `components.proto` by `task protocol:gen`. When this table
 > disagrees with them, they win; fix this file.
 >
-> The **Devices** column is indicative: nothing in the current sources declares
-> per-device support, so it is carried over as authoring guidance (`—` = no list
-> on record). Limits marked "warned" ARE enforced as warnings by
-> `packages/app-sdk/src/face-validation.ts`.
+> Per-device component filtering IS enforced fail-closed at shell fan-out by
+> `COMPONENT_SUPPORT` in `packages/runtime/src/faces/device-filter.ts`:
+> `DeviceClass.GLASS` (Rokid Glasses) renders the 18 HUD-safe layout/list/action/
+> progress components and drops `Image`, `Fab`, `DateTimeInput`, `Modal`,
+> `TextField`, `Slider`, and `Select`. Limits marked "warned" ARE enforced as
+> warnings by `packages/app-sdk/src/face-validation.ts`.
 
 All builders are imported from `@moumantai/app/ui`. Use `pathRef` for data binding (see `faces.md` for the two forms). Every builder takes `id: string` first, and every `*Options` bag also accepts the shared `ModifierProps` — `padding`, `width`, `height`, `background`, `visible`, `weight`. Option keys are **snake_case**.
 
-Compact-first rule: every face registers a `kind: 'compact'` variant that renders at 192–240dp and a `kind: 'expanded'` variant for everything wider; both are entries in the app's `faces` array.
+Compact-first rule: every face registers a `kind: 'compact'` variant that renders on Wear OS (`192–240dp`) and Rokid Glasses (`DeviceClass.GLASS`, always `COMPACT`) and a `kind: 'expanded'` variant for everything wider; both are entries in the app's `faces` array.
 
 ## Atoms
 
@@ -25,17 +27,17 @@ Compact-first rule: every face registers a `kind: 'compact'` variant that render
 |---|---|---|---|
 | `text` | `text(id, content?, {typography, color, font_weight, text_align})` | phone, watch, iot-small, hmi-panel, glass | Display text with typography styling |
 | `icon` | `icon(id, name?, {size, color, action})` | phone, watch, iot-small, hmi-panel, glass | Material Symbols by name (e.g. "check_circle"); prefix with "fa:" for FontAwesome Free fallback (e.g. "fa:cart-plus") |
-| `image` | `image(id, src?, {alt, fit})` | phone, watch, iot-small, hmi-panel | Image from URL; `fit` is a closed set the catalog declares |
-| `divider` | `divider(id, {thickness, color})` | phone, watch, iot-small, hmi-panel | Visual separator line |
+| `image` | `image(id, src?, {alt, fit})` | phone, watch, iot-small | Image from URL; `fit` is a closed set the catalog declares |
+| `divider` | `divider(id, {thickness, color})` | phone, watch, iot-small, hmi-panel, glass | Visual separator line |
 
 ## Layout
 
 | Builder | Signature | Devices | Description |
 |---|---|---|---|
 | `column` | `column(id, [children], {spacing, vertical_arrangement, horizontal_alignment})` | phone, watch, iot-small, hmi-panel, glass | Vertical flex container |
-| `row` | `row(id, [children], {spacing, horizontal_arrangement, vertical_alignment})` | phone, watch, iot-small, hmi-panel | Horizontal flex container |
-| `card` | `card(id, [children], {action, emphasis, tone})` | phone, watch, iot-small, hmi-panel | Container. `emphasis` `'standard' \| 'elevated'`, `tone` `'default' \| 'accent' \| 'warning' \| 'error' \| 'info'`. With `action` it is interactive; without, decorative |
-| `box` | `box(id, [children], {content_alignment, child_alignment})` | — | Z-stack overlay: children paint in array order, each anchored within the box. Backs the `hero` pattern and badge-over-thumbnail |
+| `row` | `row(id, [children], {spacing, horizontal_arrangement, vertical_alignment})` | phone, watch, iot-small, hmi-panel, glass | Horizontal flex container |
+| `card` | `card(id, [children], {action, emphasis, tone})` | phone, watch, iot-small, hmi-panel, glass | Container. `emphasis` `'standard' \| 'elevated'`, `tone` `'default' \| 'accent' \| 'warning' \| 'error' \| 'info'`. With `action` it is interactive; without, decorative |
+| `box` | `box(id, [children], {content_alignment, child_alignment})` | phone, watch, iot-small, hmi-panel, glass | Z-stack overlay: children paint in array order, each anchored within the box. Backs the `hero` pattern and badge-over-thumbnail |
 
 **Small-screen notes:** `column` gets an auto safe-area inset on round watch screens, and a compact face body is **warned** above 6 children; `row` collapses to a Column and is **warned** above 2 selectable chips; `card` uses a tighter radius and padding.
 
@@ -43,8 +45,8 @@ Compact-first rule: every face registers a `kind: 'compact'` variant that render
 
 | Builder | Signature | Devices | Description |
 |---|---|---|---|
-| `scaffold` | `scaffold(id, {top_bar, body, fab, body_kind})` | phone, watch, iot-small, hmi-panel | Top-level screen container. `body_kind` takes the `BodyKind` **enum**, never a string |
-| `topBar` | `topBar(id, title?, {navigation_action, actions})` | phone, watch, iot-small, hmi-panel | App bar with title, back action, and trailing action ids |
+| `scaffold` | `scaffold(id, {top_bar, body, fab, body_kind})` | phone, watch, iot-small, hmi-panel, glass | Top-level screen container. `body_kind` takes the `BodyKind` **enum**, never a string |
+| `topBar` | `topBar(id, title?, {navigation_action, actions})` | phone, watch, iot-small, hmi-panel, glass | App bar with title, back action, and trailing action ids |
 
 **Small-screen notes:** a compact face declares `{ body }` only — no `top_bar`, and **never** a `fab` (the framework's chat FAB owns the bottom-right corner; see `ux.md`).
 
@@ -52,9 +54,9 @@ Compact-first rule: every face registers a `kind: 'compact'` variant that render
 
 | Builder | Signature | Devices | Description |
 |---|---|---|---|
-| `button` | `button(id, text?, {icon, enabled, action, emphasis, tone})` | phone, watch, iot-small, hmi-panel | Clickable button. **No `variant` field** — `emphasis` is `'primary' \| 'standard' \| 'quiet'` |
-| `chip` | `chip(id, label?, {icon, selected, action, tone})` | phone, watch, iot-small, hmi-panel | Assist chip; add `selected` to get filter-chip behavior |
-| `fab` | `fab(id, {icon, label, size, action})` | — | Corner-anchored floating action. `size` `'small' \| 'regular' \| 'extended'`; `label` makes it extended. Used by the `actionRow` pattern; do not put one in a face's `scaffold.fab` slot |
+| `button` | `button(id, text?, {icon, enabled, action, emphasis, tone})` | phone, watch, iot-small, hmi-panel, glass | Clickable button. **No `variant` field** — `emphasis` is `'primary' \| 'standard' \| 'quiet'` |
+| `chip` | `chip(id, label?, {icon, selected, action, tone})` | phone, watch, iot-small, hmi-panel, glass | Assist chip; add `selected` to get filter-chip behavior |
+| `fab` | `fab(id, {icon, label, size, action})` | phone, watch, iot-small | Corner-anchored floating action. `size` `'small' \| 'regular' \| 'extended'`; `label` makes it extended. Used by the `actionRow` pattern; do not put one in a face's `scaffold.fab` slot |
 
 **Small-screen notes:** on watch `button` renders icon-only when both icon and text are present (48dp min touch target), and `chip` renders full-width — it is the primary interactive element there.
 
@@ -63,23 +65,23 @@ Compact-first rule: every face registers a `kind: 'compact'` variant that render
 | Builder | Signature | Devices | Description |
 |---|---|---|---|
 | `textField` | `textField(id, value?, label?, {placeholder, keyboard_type, multiline})` | phone, watch, iot-small, hmi-panel | Text input field |
-| `checkBox` | `checkBox(id, label?, checked?, {action})` | phone, watch, iot-small, hmi-panel | Boolean checkbox toggle |
-| `switchToggle` | `switchToggle(id, checked?, {label, action})` | phone, watch, iot-small, hmi-panel | On/off toggle switch (wire type `Switch`) |
+| `checkBox` | `checkBox(id, label?, checked?, {action})` | phone, watch, iot-small, hmi-panel, glass | Boolean checkbox toggle |
+| `switchToggle` | `switchToggle(id, checked?, {label, action})` | phone, watch, iot-small, hmi-panel, glass | On/off toggle switch (wire type `Switch`) |
 | `slider` | `slider(id, value?, {min, max, step, label, action})` | phone, watch, iot-small, hmi-panel | Numeric range slider |
-| `tabs` | `tabs(id, [labels], [contentIds], {selected, action})` | phone, watch, iot-small, hmi-panel | Tabbed content switcher; `selected` is an index |
+| `tabs` | `tabs(id, [labels], [contentIds], {selected, action})` | phone, watch, iot-small, hmi-panel, glass | Tabbed content switcher; `selected` is an index |
 | `select` | `select(id, value?, label?, {options, action})` | phone, watch, iot-small, hmi-panel | Pick one option. `options` is `[{label, value}]` or a `pathRef` |
-| `dateTimeInput` | `dateTimeInput(id, value?, label?, {mode, action})` | phone, watch, iot-small, hmi-panel | Date and/or time picker; `mode` is `'date' \| 'time' \| 'datetime'` |
+| `dateTimeInput` | `dateTimeInput(id, value?, label?, {mode, action})` | phone, watch, iot-small | Date and/or time picker; `mode` is `'date' \| 'time' \| 'datetime'` |
 
 **Form-state note:** an input with **no** `action` defaults its `value`/`checked`/`selected` binding to `pathRef('/$form/<id>')`, so a face's inputs feed the per-face form scope for free; with an `action` it fires on change instead. Because `/$form/<id>` is keyed on component id, **an input inside a list template is a validation error** — lift it into a `modal` opened by tapping the row, or give it an `action`.
 
-**Small-screen notes:** on Watch/iot-small `textField` opens a full-screen input overlay (voice-first), `select` / `dateTimeInput` open a full-screen picker, and `tabs` shows only the active tab's content with no tab bar.
+**Small-screen notes:** on Watch/iot-small `textField` opens a full-screen input overlay (voice-first), `select` / `dateTimeInput` open a full-screen picker, and `tabs` shows only the active tab's content with no tab bar. On `glass`, keyboard/slider/select/date-picker inputs are dropped at fan-out (voice replaces them).
 
 ## Data
 
 | Builder | Signature | Devices | Description |
 |---|---|---|---|
-| `list` | `list(id, itemsPath, templateId)` | phone, watch, iot-small, hmi-panel | Scrollable data-driven list; `templateId` names another component in the same face, instantiated once per row with `$` scoped to it |
-| `listItem` | `listItem(id, headline?, {supporting, leading_icon, trailing_content, action})` | phone, watch, iot-small, hmi-panel | List row. `trailing_content` is a component **id**, not content |
+| `list` | `list(id, itemsPath, templateId)` | phone, watch, iot-small, hmi-panel, glass | Scrollable data-driven list; `templateId` names another component in the same face, instantiated once per row with `$` scoped to it |
+| `listItem` | `listItem(id, headline?, {supporting, leading_icon, trailing_content, action})` | phone, watch, iot-small, hmi-panel, glass | List row. `trailing_content` is a component **id**, not content |
 
 **Small-screen note:** `list` / `listItem` item height is 44dp on watch, 48dp on iot-small, 52dp on hmi-panel.
 
@@ -87,9 +89,9 @@ Compact-first rule: every face registers a `kind: 'compact'` variant that render
 
 | Builder | Signature | Devices | Description |
 |---|---|---|---|
-| `progressRing` | `progressRing(id, value?, max?, {label, sublabel, color, size})` | phone, watch, iot-small, hmi-panel | Intrinsic-sized circular ring. `label` renders inside it, `sublabel` under that — see `ux.md` § ring pattern |
-| `progressBar` | `progressBar(id, value?, max?, {label, color})` | phone, watch, iot-small, hmi-panel | Fill-width linear bar. No `sublabel`, no `size` |
-| `modal` | `modal(id, [children], {open, action})` | phone, watch, iot-small, hmi-panel | Overlay dialog; the place to put a form that would otherwise sit in a list row |
+| `progressRing` | `progressRing(id, value?, max?, {label, sublabel, color, size})` | phone, watch, iot-small, hmi-panel, glass | Intrinsic-sized circular ring. `label` renders inside it, `sublabel` under that — see `ux.md` § ring pattern |
+| `progressBar` | `progressBar(id, value?, max?, {label, color})` | phone, watch, iot-small, hmi-panel, glass | Fill-width linear bar. No `sublabel`, no `size` |
+| `modal` | `modal(id, [children], {open, action})` | phone, watch, iot-small | Overlay dialog; the place to put a form that would otherwise sit in a list row |
 
 There is **no `progress` builder** and no `variant` field — ring and bar are distinct rendering primitives (intrinsic-sized vs fill-width), and the old `ProgressComponent` union member was removed from the proto.
 

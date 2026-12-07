@@ -481,14 +481,16 @@ export function encode(msg: ServerMessage): Uint8Array | null {
 }
 
 /**
- * Map screen width (dp) onto a size class.
+ * Map screen width (dp) and device class onto a size class.
  *
- * COMPACT ≤ 240 (watch 192, iot-small 240); EXPANDED above (phone 390+,
- * tablet, desktop, hmi-panel 320). Reflow within EXPANDED is a renderer
- * concern. A width of 0 is a hello that declared no profile, which v1 read as
- * a 390 dp phone — so it is EXPANDED, not the narrowest screen there is.
+ * `DeviceClass.GLASS` always receives COMPACT — monochrome optical waveguides
+ * (e.g. 480x640 @ 240dpi = 320dp) are 1D glanceable wearables, not phones.
+ * Elsewhere: COMPACT ≤ 240 (watch 192, iot-small 240); EXPANDED above (phone
+ * 390+, tablet, desktop, hmi-panel 320). A width of 0 is a hello that declared
+ * no profile, which v1 read as a 390 dp phone — so it is EXPANDED.
  */
-export function classifyWidth(width: number): SizeClass {
+export function classifyWidth(width: number, deviceClass?: DeviceClass): SizeClass {
+  if (deviceClass === DeviceClass.GLASS) return SizeClass.COMPACT
   return width > 0 && width <= 240 ? SizeClass.COMPACT : SizeClass.EXPANDED
 }
 

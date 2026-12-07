@@ -4,6 +4,7 @@
 shared/protocol/src/generated/** text eol=lf
 clients/android/app/src/main/java/com/moumantai/protocol/v1/** text eol=lf
 clients/wear-os/app/src/main/java/com/moumantai/protocol/v1/** text eol=lf
+clients/rokid-glasses/app/src/main/java/com/moumantai/protocol/v1/** text eol=lf
 clients/esp32/components/transport/generated/** text eol=lf
 
 # Generated design-system + token codegen — same LF lock (codegen emits LF;
@@ -19,3 +20,6 @@ clients/esp32/components/renderer/include/generated_tokens.h text eol=lf
 # rewrites .proto on checkout to CRLF and `protocol:format-check` reports
 # every line as a diff (without showing visible content changes).
 shared/protocol/proto/** text eol=lf
+
+# Unix Gradle wrappers — must keep LF so Linux/macOS CI runners can execute `./gradlew`.
+**/gradlew text eol=lf

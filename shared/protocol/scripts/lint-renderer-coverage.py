@@ -92,7 +92,7 @@ RENDERERS = {
     },
     "pwa": {
         "roots": [
-            ROOT / "clients" / "pwa" / "src" / "renderer",
+            ROOT / "packages" / "sdui-web" / "src",
         ],
         "globs": ["**/*.ts", "**/*.tsx"],
         # protobuf-es generates camelCase TS names.

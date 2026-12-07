@@ -4,6 +4,8 @@
 # `@moumantai/dsh-plugin` to expose:
 #   - `mmt-companion-api`: authenticated `/api/moumantai/*` RPC + SSE stream
 #     on `ctx.connection` (works identically in `dsh web` and Electron Desktop)
+#   - `mmt-dsh-session-bridge`: in-process bridge exposing live DSH coding
+#     sessions, questions, approvals, follow-ups, and cancel to mini-apps
 #   - `mmt-companion-skill`: registers the `build-moumantai-app` skill into
 #     DSH's global `ctx.skills` registry for coding sessions
 #   - `mmt-companion-tools`: registers `moumantai_*` authoring tools on DSH's
@@ -15,6 +17,8 @@
 - insert:
     - id: mmt-companion-api
       name: '@moumantai/dsh-companion/host-api'
+    - id: mmt-dsh-session-bridge
+      name: '@moumantai/dsh-companion/session-bridge'
     - id: mmt-companion-skill
       name: '@moumantai/dsh-companion/skill'
     - id: mmt-companion-tools

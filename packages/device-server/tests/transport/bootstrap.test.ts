@@ -18,6 +18,7 @@ import type {} from '@moumantai/runtime'
 import {
   APP_ID,
   ADD_BUTTON,
+  NOTE_INPUT,
   bootWithApp,
   cleanupFixtures,
   connect,
@@ -192,11 +193,13 @@ describe('bootstrap over the socket', () => {
     // Same resolution, different component sets: the filter runs at fan-out,
     // so the resolver never ran twice.
     expect(componentIds(phoneFace)).toContain(ADD_BUTTON)
-    // Glass is voice-first: `Button` and `Scaffold` are not in its set, so
-    // they are dropped rather than sent and silently ignored.
-    expect(componentIds(glassFace)).not.toContain(ADD_BUTTON)
-    expect(componentIds(glassFace)).not.toContain('root')
+    expect(componentIds(phoneFace)).toContain(NOTE_INPUT)
+    // Glass keeps HUD-safe layout/actions (`Scaffold`, `Button`, `Text`) and
+    // drops keyboard-only inputs (`TextField`) rather than sending them silently.
+    expect(componentIds(glassFace)).toContain('root')
     expect(componentIds(glassFace)).toContain('count_label')
+    expect(componentIds(glassFace)).toContain(ADD_BUTTON)
+    expect(componentIds(glassFace)).not.toContain(NOTE_INPUT)
     expect(phoneFace.data).toEqual(glassFace.data)
 
     phone.close()

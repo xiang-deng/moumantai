@@ -17,7 +17,11 @@ import type { ConnectionRpcHandlerResult } from '@deepseek-ai/dsh-client-connect
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { appIdToScope } from '@moumantai/protocol'
-import { ComponentDefSchema, SizeClass } from '@moumantai/protocol/generated/moumantai/v1'
+import {
+  ComponentDefSchema,
+  DeviceClass,
+  SizeClass,
+} from '@moumantai/protocol/generated/moumantai/v1'
 import {
   HOME_APP_ID,
   HOME_ICON,
@@ -208,16 +212,18 @@ async function getChatSnapshot(ctx: Context, appId: string): Promise<CompanionCh
   }
 }
 
-function deviceClassLabel(code: number | undefined): string | undefined {
+export function deviceClassLabel(code: DeviceClass | number | undefined): string | undefined {
   switch (code) {
-    case 1:
+    case DeviceClass.PHONE:
       return 'phone'
-    case 2:
+    case DeviceClass.WATCH:
       return 'watch'
-    case 3:
-      return 'web'
-    case 4:
-      return 'embedded'
+    case DeviceClass.GLASS:
+      return 'glass'
+    case DeviceClass.IOT_SMALL:
+      return 'iot'
+    case DeviceClass.HMI_PANEL:
+      return 'hmi-panel'
     default:
       return undefined
   }
@@ -234,7 +240,7 @@ function listDevices(ctx: Context): CompanionDeviceRecord[] {
     deviceClass: deviceClassLabel(row.cachedProfile?.deviceClass),
     sizeClass:
       row.cachedProfile !== undefined
-        ? row.cachedProfile.width <= 240
+        ? row.cachedProfile.deviceClass === DeviceClass.GLASS || row.cachedProfile.width <= 240
           ? 'compact'
           : 'expanded'
         : undefined,

@@ -17,8 +17,8 @@ You drive; the agent helps.
 [Quick start](#quick-start) · [Configuration](#configuration) · [Architecture](#architecture) · [Plugin apps](#plugin-apps) · [Model providers](#model-providers) · [Clients](#clients) · [Upgrading from v1](#upgrading-from-v1) · [Develop](#develop)
 
 <p align="center">
-  <img src="docs/demo.gif" alt="Moumantai day-to-day demo: Spend Tracker, Todo, live ESPN Sports, and Home agent synced across Desktop PWA, Android Phone, Wear OS Watch, and ESP32-S3 CrowPanel" width="840"><br>
-  <sub><i>One self-hosted runtime, native UI everywhere — direct taps, external APIs, chat, and voice synced across Desktop, Phone, Watch, and ESP32-S3 (ready for smart glasses &amp; ambient displays).</i></sub>
+  <img src="docs/demo.gif" alt="Moumantai 5-surface demo: Agent Deck, Market Pulse, Field Lens, and Spend Tracker synced across Desktop PWA, Android Phone, Wear OS Watch, Rokid Glasses HUD, and ESP32-S3 CrowPanel" width="840"><br>
+  <sub><i>One self-hosted runtime, native UI everywhere — direct taps, external APIs, chat, and voice synced across Desktop, Phone, Watch, Rokid Glasses, and ESP32-S3.</i></sub>
 </p>
 
 ## Key features
@@ -47,14 +47,15 @@ dsh web                                        # or restart DSH Desktop
 
 Inside DSH Desktop / Web you get:
 
-- **Mini-Apps Hub** (left sidebar panel): run live Material 3 mini-app faces directly on desktop (via `@moumantai/sdui-web`), create or revise mini-apps with **`+ Create Mini-App`** and **`Edit with Agent`**, chat with each app's isolated agent, open 1-click pairing windows, approve pending Phone / Watch / PWA / ESP32 devices, manage capabilities & secrets, and install from registries.
-- **Right Sidebar Live Simulator**: dock an interactive **Phone (`EXPANDED`) + Round Watch (`COMPACT`)** preview next to any DSH coding conversation while creating or editing a mini-app.
+- **Mini-Apps Hub** (left sidebar panel): run live Material 3 mini-app faces directly on desktop (via `@moumantai/sdui-web`), create or revise mini-apps with **`+ Create Mini-App`** and **`Edit with Agent`**, chat with each app's isolated agent, open 1-click pairing windows, approve pending Phone / Watch / Rokid Glasses / PWA / ESP32 devices, manage capabilities & secrets, and install from registries.
+- **Right Sidebar Live Simulator**: dock an interactive **Phone (`EXPANDED`), Round Watch (`COMPACT`), and Rokid Glasses HUD (`COMPACT`)** preview next to any DSH coding conversation while creating or editing a mini-app.
 - **Bundled Authoring Skill & Tools**: every DSH coding session gets the `build-moumantai-app` skill plus `moumantai_list_apps`, `moumantai_link_app`, `moumantai_inspect_face`, and `moumantai_approve_app`.
+- **DSH Session Bridge (`mmt-dsh-session-bridge`)**: control live DSH Desktop / Web coding sessions from Phone, Watch, and Rokid Glasses via `agent-deck` — track progress, answer `ask_user_question` prompts, approve tool calls, and send follow-ups.
 - **Zero Session Conflict, Shared Config**: Moumantai boots its mini-app session store (`$DSH_HOME/moumantai/sessions`), agent loop, and per-app presets inside a **dedicated child Cordis `Context`** (`mmt-agent-realm`, with its own private event bus) and isolates its LAN device WebSocket and loopback admin API in dedicated `webServer` groups — while sharing your DSH LLM providers, credentials, default model, attachments, and optional local SenseVoice STT (`dsh-experimental-voice-input-bundle`).
 
 <p align="center">
-  <img src="docs/demo-dsh.gif" alt="Moumantai DSH Companion demo: describe a mini-app in DeepSeek Harness, use it in Mini-Apps Hub, and hot-reload docked Phone and Watch previews live" width="840"><br>
-  <sub><i>Build, use, and revise mini-apps live inside DeepSeek Harness — docked Phone &amp; Watch previews hot-reload without losing your SQLite data.</i></sub>
+  <img src="docs/demo-dsh.gif" alt="Moumantai DSH Companion demo: Mini-Apps Hub, docked Phone, Watch, and Rokid Glasses previews, 1-click pairing, and DSH Session Bridge via agent-deck" width="840"><br>
+  <sub><i>Build, use, and revise mini-apps live inside DeepSeek Harness — docked Phone, Watch &amp; Rokid Glasses previews hot-reload without losing your SQLite data.</i></sub>
 </p>
 
 ### Standalone Headless Profile (24/7 Server / Pi / LAN)
@@ -290,7 +291,7 @@ Moumantai is a host-authoritative application runtime, composed as three planes 
 | **Mini-app plane** (`packages/runtime`)      | App rows, data planes, faces, refresh, capabilities, install, Home                       | Never imports the agent plane; talks to it only through typed Cordis events |
 | **Agent plane** (`packages/dsh`)             | Chat projection, per-app agents, delegation, tool adapter, synthesized tools, UI actions | May read mini-app services; owns everything model-facing                    |
 | **Shell** (`packages/device-server`)         | The device WebSocket, bootstrap and fan-out, pairing, the isolated admin realm           | Owns transport, not app data or model credentials                           |
-| **DSH Companion** (`packages/dsh-companion`) | DSH Desktop/Web Mini-Apps Hub, Phone/Watch simulator, authoring tools & bundled skill    | Additive layer over `dsh-base` + `dsh-web-app` + `dsh-plugin`               |
+| **DSH Companion** (`packages/dsh-companion`) | DSH Desktop/Web Mini-Apps Hub, Phone/Watch/Glasses simulator, session bridge, authoring tools & bundled skill | Additive layer over `dsh-base` + `dsh-web-app` + `dsh-plugin` |
 | **Web SDUI** (`packages/sdui-web`)           | Canonical Material 3 Expressive web renderer & dynamic tonal palette runtime             | Shared by `clients/pwa` and `packages/dsh-companion`; zero host imports     |
 | **SDK** (`packages/app-sdk`)                 | `defineApp` / `defineTool` / `defineFace` / `defineRefreshTask`, UI factories            | Imports nothing from any plane                                              |
 | **Shared protocol** (`shared/protocol`)      | Wire messages, the UI component vocabulary, generated TS/Kotlin/C bindings               | The stable contract between host and clients                                |
@@ -377,10 +378,11 @@ Clients are independent implementations of the shared protocol; each maps the sa
 | **Wear OS**        | Glanceable interaction on a watch                                   | Kotlin + Wear Compose | `task wear-os:install`                                         |
 | **Embedded panel** | Ambient, always-on display                                          | ESP-IDF + LVGL (C)    | `task esp32:build && task esp32:flash`                         |
 | **Android phone**  | Native phone client                                                 | Kotlin + Compose M3   | `task android:install`                                         |
+| **Rokid Glasses**  | Smart glasses HUD (YodaOS-Sprite)                                   | Kotlin + Compose      | `task rokid-glasses:install`                                   |
 
-Per-client setup: [PWA](./clients/pwa/README.md) · [Android](./clients/android/README.md) · [Wear OS](./clients/wear-os/README.md) · [ESP32](./clients/esp32/README.md). Native clients need per-machine paths — copy `.mise.local.toml.example` to `.mise.local.toml` and fill in `ANDROID_HOME` / `IDF_PATH` / `PORT`.
+Per-client setup: [PWA](./clients/pwa/README.md) · [Android](./clients/android/README.md) · [Wear OS](./clients/wear-os/README.md) · [Rokid Glasses](./clients/rokid-glasses/README.md) · [ESP32](./clients/esp32/README.md). Native clients need per-machine paths — copy `.mise.local.toml.example` to `.mise.local.toml` and fill in `ANDROID_HOME` / `IDF_PATH` / `PORT`.
 
-Because every app speaks the same typed protobuf wire and splits its faces by semantic size class (`EXPANDED` / `COMPACT`) plus voice-first Home chat, adding new form factors — **smart glasses (HUD)**, **e-ink desk displays**, or **ambient voice/car clients** — requires only a thin client renderer, with zero changes to existing apps. On ESP32-S3, enabling `CONFIG_MMT_DEBUG_SCREENSHOT=y` exposes a local LVGL framebuffer capture endpoint (`task esp32:screenshot IP=<board-ip>`).
+Because every app speaks the same typed protobuf wire and splits its faces by semantic size class (`EXPANDED` / `COMPACT`) plus voice-first Home chat, adding new form factors — **e-ink desk displays**, **tabletop hubs**, or **ambient voice/car clients** — requires only a thin client renderer, with zero changes to existing apps. On ESP32-S3, enabling `CONFIG_MMT_DEBUG_SCREENSHOT=y` exposes a local LVGL framebuffer capture endpoint (`task esp32:screenshot IP=<board-ip>`).
 
 For a phone on another network, serve the PWA and the device socket over Tailscale:
 
@@ -490,7 +492,7 @@ moumantai/
 │   ├── dsh-test-llm/   # scripted mock LLM adapter for tests (private)
 │   ├── drafts/         # coding-agent draft worktrees (dev-only row)
 │   └── voice/          # STT/TTS relay; mounted by the mmt-voice row in device-server/
-├── clients/            # pwa/ · android/ · wear-os/ · esp32/
+├── clients/            # pwa/ · android/ · wear-os/ · rokid-glasses/ · esp32/
 ├── shared/
 │   ├── protocol/       # wire protocol SSOT (.proto + generated TS/Kotlin/C)
 │   └── tokens/         # design tokens (codegen targets each client)
@@ -510,8 +512,8 @@ moumantai/
 | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `task` / `uv` / `node` not found after install                              | You missed `mise activate` — add the printed line to your shell rc and open a fresh shell.                                                                                                                                                                                                                              |
 | A command exits 2 with "the host is not running"                            | Admin commands go through the loopback admin API. Start the host (`npx moumantai start`) in another terminal.                                                                                                                                                                                                           |
-| PWA will not connect / "pairing required"                                   | `npx moumantai device pair`, then `device approve <code>`. Turning pairing off (`pairingRequired: false` under `moumantai-device-server` in `settings.yaml`) admits **every** `hello`, so it is a localhost convenience, not a fix.                                                                                     |
-| A browser page cannot open the device socket (403 on the upgrade)           | The socket refuses browser `Origin`s it does not recognise. By default that means the same host the client already reached, or loopback on any port; add yours to `allowedOrigins` under `moumantai-device-server` (`npx moumantai config edit`) for anything else. Native clients send no `Origin` and are unaffected. |
+| PWA will not connect / "pairing required"                                   | `npx moumantai device pair`, then `device approve <code>`. Turning pairing off (`pairingRequired: false` under `mmt-device-server` in your profile's `cordis.patch.yml`) admits **every** `hello`, so it is a localhost convenience, not a fix.                                                                                     |
+| A browser page cannot open the device socket (403 on the upgrade)           | The socket refuses browser `Origin`s it does not recognise. By default that means the same host the client already reached, or loopback on any port; add yours to `allowedOrigins` under `mmt-device-server` (`npx moumantai config edit`) for anything else. Native clients send no `Origin` and are unaffected. |
 | An app installs but never starts, or `app list` says `needs-setup`          | It declares a secret with no value. `npx moumantai app show <id>` names the references; `npx moumantai app setup <id>` fills them in.                                                                                                                                                                                   |
 | `app install <id>` installed the wrong thing, or reports `AMBIGUOUS_APP_ID` | The id is in more than one configured catalog, or in none (a token no catalog carries is passed to pnpm as a package name). `npx moumantai registry list`, then re-run with `--from <name>`.                                                                                                                            |
 | `moumantai start` exits 2 with "already running"                            | One host per `$DSH_HOME`. Stop the other one, or point this one at a different `DSH_HOME`.                                                                                                                                                                                                                              |
@@ -527,15 +529,15 @@ moumantai/
 
 ## Documentation
 
-| I want to…                     | Start here                                                                                                                                                                                                        |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Configure a running host       | [Configuration](#configuration) — knobs, secrets, per-app settings, registries                                                                                                                                    |
-| Follow the codebase workflow   | [`CLAUDE.md`](./CLAUDE.md)                                                                                                                                                                                        |
-| Build a plugin app             | [`build-moumantai-app`](./.claude/skills/build-moumantai-app/) · [examples](./apps/README.md)                                                                                                                     |
-| Understand a host package      | its `spec.md` — [runtime](./packages/runtime/spec.md) · [dsh](./packages/dsh/spec.md) · [device-server](./packages/device-server/spec.md) · [app-sdk](./packages/app-sdk/spec.md) · [cli](./packages/cli/spec.md) |
-| Change the wire protocol       | [`shared/protocol/spec.md`](./shared/protocol/spec.md) · [`shared/protocol/CLAUDE.md`](./shared/protocol/CLAUDE.md)                                                                                               |
-| Author or render UI components | [authoring reference](./shared/protocol/design-system/authoring.md) · [renderer reference](./shared/protocol/design-system/rendering.md)                                                                          |
-| Set up a client                | [PWA](./clients/pwa/README.md) · [Android](./clients/android/README.md) · [Wear OS](./clients/wear-os/README.md) · [ESP32](./clients/esp32/README.md) · [registry](./clients/registry.md)                         |
+| I want to…                     | Start here                                                                                                                                                                                                                                     |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Configure a running host       | [Configuration](#configuration) — knobs, secrets, per-app settings, registries                                                                                                                                                                 |
+| Follow the codebase workflow   | [`CLAUDE.md`](./CLAUDE.md)                                                                                                                                                                                                                     |
+| Build a plugin app             | [`build-moumantai-app`](./.claude/skills/build-moumantai-app/) · [examples](./apps/README.md)                                                                                                                                                  |
+| Understand a host package      | its `spec.md` — [runtime](./packages/runtime/spec.md) · [dsh](./packages/dsh/spec.md) · [device-server](./packages/device-server/spec.md) · [app-sdk](./packages/app-sdk/spec.md) · [cli](./packages/cli/spec.md)                              |
+| Change the wire protocol       | [`shared/protocol/spec.md`](./shared/protocol/spec.md) · [`shared/protocol/CLAUDE.md`](./shared/protocol/CLAUDE.md)                                                                                                                            |
+| Author or render UI components | [authoring reference](./shared/protocol/design-system/authoring.md) · [renderer reference](./shared/protocol/design-system/rendering.md)                                                                                                       |
+| Set up a client                | [PWA](./clients/pwa/README.md) · [Android](./clients/android/README.md) · [Wear OS](./clients/wear-os/README.md) · [Rokid Glasses](./clients/rokid-glasses/README.md) · [ESP32](./clients/esp32/README.md) · [registry](./clients/registry.md) |
 
 ## Contributing
 

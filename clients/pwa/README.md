@@ -42,7 +42,7 @@ registered on both `/` and `/ws`.
 The socket also refuses browser origins it does not recognise: by default the
 same host the page already reached, or loopback on any port. Serving the PWA from
 a third host means adding its origin to `allowedOrigins` under
-`moumantai-device-server` in `$DSH_HOME/settings.yaml` (`npx moumantai config edit`).
+`mmt-device-server` in your profile's `cordis.patch.yml` (`npx moumantai config edit`).
 
 ## Pairing
 
@@ -59,12 +59,13 @@ For local-only development you can turn pairing off in the host's settings —
 that admits _every_ `hello`, so keep it to loopback:
 
 ```bash
-npx moumantai config edit     # opens $DSH_HOME/settings.yaml in $VISUAL / $EDITOR
+npx moumantai config edit     # opens your profile's cordis.patch.yml in $VISUAL / $EDITOR
 ```
 
 ```yaml
-moumantai-device-server:
-  pairingRequired: false
+- id: mmt-device-server
+  config:
+    pairingRequired: false
 ```
 
 The file is watched, so the change is in force on the next handshake without a

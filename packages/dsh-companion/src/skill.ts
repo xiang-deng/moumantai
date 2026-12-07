@@ -11,15 +11,15 @@ export const inject = ['skills']
 
 const BUILD_SKILL_CONTENT = `# Build & Revise Moumantai Mini-Apps (v2 SDK)
 
-You are creating or revising a **Moumantai mini-app** — a small TypeScript package that runs inside the user's Moumantai host and projects native Material 3 faces onto **DSH Desktop/Web, PWA, Android Phone, Wear OS Watch, and ESP32 displays**.
+You are creating or revising a **Moumantai mini-app** — a small TypeScript package that runs inside the user's Moumantai host and projects native faces onto **DSH Desktop/Web, PWA, Android Phone, Wear OS Watch, Rokid Glasses, and ESP32 displays**.
 
 ## Mental Model
 - **Schema owns state**: Drizzle SQLite tables in \`schema.ts\` + SQL migrations in \`drizzle/\`.
 - **Tools mutate**: \`defineTool\` with Zod inputs — both UI taps (\`invocation: { model: true, ui: 'direct' }\`) and the mini-app's own scoped chat agent call the exact same tool boundary.
 - **Faces read**: \`defineFace\` resolvers query \`ctx.db\` (Drizzle better-sqlite3 sync API: \`.all()\`, \`.get()\`, \`.run()\`) and return JSON data; declarative components from \`@moumantai/app/ui\` bind to that data via \`pathRef('/...')\` and \`pathRef('$.field')\`.
-- **Two size classes are first-class** — register BOTH an \`expanded\` face (Phone/PWA/Desktop) and a \`compact\` face (Wear OS Watch) with the same \`id\` and \`position\` in \`defineApp({ faces: [...] })\`:
+- **Two size classes are first-class** — register BOTH an \`expanded\` face (Phone/PWA/Desktop/320dp HMI) and a \`compact\` face (Wear OS Watch & Rokid Glasses HUD) with the same \`id\` and \`position\` in \`defineApp({ faces: [...] })\`:
   - \`kind: 'expanded'\`: TopBar, cards, lists, chips, forms.
-  - \`kind: 'compact'\`: No TopBar; glanceable KPI / progress ring + 1–2 quick actions tailored for a round watch screen.
+  - \`kind: 'compact'\`: No TopBar; glanceable KPI / progress ring / stacked list items + 1–2 quick actions tailored for a round watch screen or monochrome Rokid Glasses HUD. Do not rely on \`image\`, \`modal\`, \`textField\`, \`slider\`, or \`select\` on \`compact\` (host device filtering drops them on \`DeviceClass.GLASS\`), and prefer vertical stacked \`listItem\` rows over horizontal pill rows for long choice labels.
 
 ## Exact Package Layout
 \`\`\`
@@ -206,7 +206,7 @@ export default defineApp({
 1. Call \`moumantai_list_apps\` to inspect installed mini-apps and their \`packageDir\` paths.
 2. **Create**: write the new mini-app directory (e.g. inside the current workspace) following the exact layout above.
    **Revise**: read the existing files at \`packageDir\`, apply your edits (appending a new SQL migration if \`schema.ts\` changed).
-3. Call \`moumantai_link_app\` with the absolute \`dir\` path — this builds, validates, migrates (safely on a copy when updating), and live-reloads the app across Desktop, PWA, Phone, Watch, and ESP32.
+3. Call \`moumantai_link_app\` with the absolute \`dir\` path — this builds, validates, migrates (safely on a copy when updating), and live-reloads the app across Desktop, PWA, Phone, Watch, Rokid Glasses, and ESP32.
 4. If the app requested capabilities and landed in \`staged\`, explain them and only call \`moumantai_approve_app\` with user confirmation.
 5. Call \`moumantai_inspect_face\` for the app to confirm both \`expanded\` and \`compact\` faces resolve cleanly with valid data and non-zero component counts.
 6. Tell the user they can open the **Mini-Apps** panel or the **Moumantai Preview** tab in the Right Sidebar to use it live.`
@@ -217,9 +217,9 @@ export function apply(ctx: Context): void {
       ctx.skills.register({
         name: 'build-moumantai-app',
         description:
-          'Create, edit, link, and preview Moumantai cross-device mini-apps (Desktop, PWA, Android Phone, Wear OS Watch, ESP32) with Drizzle SQLite schemas, typed tools, and compact/expanded SDUI faces.',
+          'Create, edit, link, and preview Moumantai cross-device mini-apps (Desktop, PWA, Android Phone, Wear OS Watch, Rokid Glasses, ESP32) with Drizzle SQLite schemas, typed tools, and compact/expanded SDUI faces.',
         whenToUse:
-          'Use whenever the user asks to create, scaffold, modify, debug, or inspect a Moumantai mini-app or personal app for their phone, watch, browser, or desk display.',
+          'Use whenever the user asks to create, scaffold, modify, debug, or inspect a Moumantai mini-app or personal app for their phone, watch, smart glasses, browser, or desk display.',
         source: 'bundled',
         invocation: { modelInvocable: true, userInvocable: true },
         content: BUILD_SKILL_CONTENT,

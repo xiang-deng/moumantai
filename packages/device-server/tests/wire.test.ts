@@ -272,4 +272,10 @@ describe('hello validation', () => {
   it('reads a hello that declared no width as a phone, as v1 did — not as the narrowest screen', () => {
     expect(classifyWidth(0)).toBe(SizeClass.EXPANDED)
   })
+
+  it('always routes GLASS wearables to COMPACT even on 320dp waveguide displays', () => {
+    expect(classifyWidth(320, DeviceClass.GLASS)).toBe(SizeClass.COMPACT)
+    expect(classifyWidth(0, DeviceClass.GLASS)).toBe(SizeClass.COMPACT)
+    expect(classifyWidth(320, DeviceClass.HMI_PANEL)).toBe(SizeClass.EXPANDED)
+  })
 })
