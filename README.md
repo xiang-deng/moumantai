@@ -38,7 +38,7 @@ Moumantai runs as a set of plugins on the [DeepSeek Harness](https://github.com/
 
 ### Already using DSH (Desktop or Web Companion — Recommended)
 
-Moumantai layers cleanly onto **DSH Desktop** or **DSH Web** (`dsh-base` + `dsh-web-app`) as an additive companion bundle (`@moumantai/dsh-plugin` + `@moumantai/dsh-companion`):
+Moumantai layers cleanly onto **DSH Desktop** or **DSH Web** (`dsh-base` + `dsh-web-app`) as an additive companion bundle (`@moumantai/dsh-plugin` + `@moumantai/dsh-companion`). Run these commands from a cloned and built checkout (step 1 of [Fresh install](#fresh-install) below — the CLI packages are not yet published to npm):
 
 ```bash
 npx moumantai init --companion                 # attaches to DSH `web` profile (or pass --profile desktop)
@@ -103,6 +103,18 @@ npx moumantai start
 ```
 
 One host process per `$DSH_HOME`: the session log and the app databases are single-owner, and `start` enforces it — a second `moumantai start` against the same home exits **2** with the running host's pid. The device socket listens on `127.0.0.1:3000` by default (`MOUMANTAI_HOST` / `MOUMANTAI_PORT`, concrete IP literal — DSH forbids wildcard `0.0.0.0`); the admin API is a separate listener bound to `127.0.0.1` on an OS-assigned port with a per-process bearer token, which is why admin commands need a running host.
+
+For **physical devices on your LAN** (Android Phone, Wear OS Watch, Rokid Glasses, ESP32), bind your host's concrete LAN IP instead (or keep loopback and expose via Tailscale Serve):
+
+```bash
+# bash / zsh:
+MOUMANTAI_HOST=<your-lan-ip> npx moumantai start
+```
+
+```powershell
+# PowerShell:
+$env:MOUMANTAI_HOST="<your-lan-ip>"; npx moumantai start
+```
 
 **4. Pair a client.** Pairing is on by default — an unknown device is only recorded while an enrollment window is open, so an unattended host cannot collect junk rows from whatever is scanning the LAN.
 
@@ -286,15 +298,15 @@ The example-apps repository ships configured out of the box. GitHub repositories
 
 Moumantai is a host-authoritative application runtime, composed as three planes plus a shell.
 
-| Component                                    | Responsibility                                                                           | Boundary                                                                    |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| **Mini-app plane** (`packages/runtime`)      | App rows, data planes, faces, refresh, capabilities, install, Home                       | Never imports the agent plane; talks to it only through typed Cordis events |
-| **Agent plane** (`packages/dsh`)             | Chat projection, per-app agents, delegation, tool adapter, synthesized tools, UI actions | May read mini-app services; owns everything model-facing                    |
-| **Shell** (`packages/device-server`)         | The device WebSocket, bootstrap and fan-out, pairing, the isolated admin realm           | Owns transport, not app data or model credentials                           |
-| **DSH Companion** (`packages/dsh-companion`) | DSH Desktop/Web Mini-Apps Hub, Phone/Watch/Glasses simulator, session bridge, authoring tools & bundled skill | Additive layer over `dsh-base` + `dsh-web-app` + `dsh-plugin` |
-| **Web SDUI** (`packages/sdui-web`)           | Canonical Material 3 Expressive web renderer & dynamic tonal palette runtime             | Shared by `clients/pwa` and `packages/dsh-companion`; zero host imports     |
-| **SDK** (`packages/app-sdk`)                 | `defineApp` / `defineTool` / `defineFace` / `defineRefreshTask`, UI factories            | Imports nothing from any plane                                              |
-| **Shared protocol** (`shared/protocol`)      | Wire messages, the UI component vocabulary, generated TS/Kotlin/C bindings               | The stable contract between host and clients                                |
+| Component                                    | Responsibility                                                                                                | Boundary                                                                    |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| **Mini-app plane** (`packages/runtime`)      | App rows, data planes, faces, refresh, capabilities, install, Home                                            | Never imports the agent plane; talks to it only through typed Cordis events |
+| **Agent plane** (`packages/dsh`)             | Chat projection, per-app agents, delegation, tool adapter, synthesized tools, UI actions                      | May read mini-app services; owns everything model-facing                    |
+| **Shell** (`packages/device-server`)         | The device WebSocket, bootstrap and fan-out, pairing, the isolated admin realm                                | Owns transport, not app data or model credentials                           |
+| **DSH Companion** (`packages/dsh-companion`) | DSH Desktop/Web Mini-Apps Hub, Phone/Watch/Glasses simulator, session bridge, authoring tools & bundled skill | Additive layer over `dsh-base` + `dsh-web-app` + `dsh-plugin`               |
+| **Web SDUI** (`packages/sdui-web`)           | Canonical Material 3 Expressive web renderer & dynamic tonal palette runtime                                  | Shared by `clients/pwa` and `packages/dsh-companion`; zero host imports     |
+| **SDK** (`packages/app-sdk`)                 | `defineApp` / `defineTool` / `defineFace` / `defineRefreshTask`, UI factories                                 | Imports nothing from any plane                                              |
+| **Shared protocol** (`shared/protocol`)      | Wire messages, the UI component vocabulary, generated TS/Kotlin/C bindings                                    | The stable contract between host and clients                                |
 
 The design follows a few strict boundaries:
 
@@ -381,6 +393,16 @@ Clients are independent implementations of the shared protocol; each maps the sa
 | **Rokid Glasses**  | Smart glasses HUD (YodaOS-Sprite)                                   | Kotlin + Compose      | `task rokid-glasses:install`                                   |
 
 Per-client setup: [PWA](./clients/pwa/README.md) · [Android](./clients/android/README.md) · [Wear OS](./clients/wear-os/README.md) · [Rokid Glasses](./clients/rokid-glasses/README.md) · [ESP32](./clients/esp32/README.md). Native clients need per-machine paths — copy `.mise.local.toml.example` to `.mise.local.toml` and fill in `ANDROID_HOME` / `IDF_PATH` / `PORT`.
+
+### Prebuilt APKs (sideload without Android Studio)
+
+Signed release APKs are published on [GitHub Releases](https://github.com/xiang-deng/moumantai/releases/latest) (`moumantai-android-v0.2.1.apk`, `moumantai-wear-os-v0.2.1.apk`, and `moumantai-rokid-glasses-v0.2.1.apk`) so you can try Phone, Watch, and Rokid Glasses without installing Android SDK 36 or Gradle:
+
+1. Start your host bound to your LAN IP (`MOUMANTAI_HOST=<your-lan-ip> npx moumantai start`), or expose it over Tailscale Serve.
+2. Point the installed app at `ws://<your-lan-ip>:3000`:
+   - **Phone & Wear OS Watch**: enter it in in-app settings (on Phone, swipe left to page 0).
+   - **Rokid Glasses**: `adb shell am start -n com.moumantai.glasses/.GlassesMainActivity --es host_url "ws://<your-lan-ip>:3000"`.
+3. Pair with `npx moumantai device pair` and `npx moumantai device approve <code>`.
 
 Because every app speaks the same typed protobuf wire and splits its faces by semantic size class (`EXPANDED` / `COMPACT`) plus voice-first Home chat, adding new form factors — **e-ink desk displays**, **tabletop hubs**, or **ambient voice/car clients** — requires only a thin client renderer, with zero changes to existing apps. On ESP32-S3, enabling `CONFIG_MMT_DEBUG_SCREENSHOT=y` exposes a local LVGL framebuffer capture endpoint (`task esp32:screenshot IP=<board-ip>`).
 
@@ -508,22 +530,22 @@ moumantai/
 <details>
 <summary>Common setup issues and fixes</summary>
 
-| Symptom                                                                     | Fix                                                                                                                                                                                                                                                                                                                     |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `task` / `uv` / `node` not found after install                              | You missed `mise activate` — add the printed line to your shell rc and open a fresh shell.                                                                                                                                                                                                                              |
-| A command exits 2 with "the host is not running"                            | Admin commands go through the loopback admin API. Start the host (`npx moumantai start`) in another terminal.                                                                                                                                                                                                           |
-| PWA will not connect / "pairing required"                                   | `npx moumantai device pair`, then `device approve <code>`. Turning pairing off (`pairingRequired: false` under `mmt-device-server` in your profile's `cordis.patch.yml`) admits **every** `hello`, so it is a localhost convenience, not a fix.                                                                                     |
+| Symptom                                                                     | Fix                                                                                                                                                                                                                                                                                                               |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `task` / `uv` / `node` not found after install                              | You missed `mise activate` — add the printed line to your shell rc and open a fresh shell.                                                                                                                                                                                                                        |
+| A command exits 2 with "the host is not running"                            | Admin commands go through the loopback admin API. Start the host (`npx moumantai start`) in another terminal.                                                                                                                                                                                                     |
+| PWA will not connect / "pairing required"                                   | `npx moumantai device pair`, then `device approve <code>`. Turning pairing off (`pairingRequired: false` under `mmt-device-server` in your profile's `cordis.patch.yml`) admits **every** `hello`, so it is a localhost convenience, not a fix.                                                                   |
 | A browser page cannot open the device socket (403 on the upgrade)           | The socket refuses browser `Origin`s it does not recognise. By default that means the same host the client already reached, or loopback on any port; add yours to `allowedOrigins` under `mmt-device-server` (`npx moumantai config edit`) for anything else. Native clients send no `Origin` and are unaffected. |
-| An app installs but never starts, or `app list` says `needs-setup`          | It declares a secret with no value. `npx moumantai app show <id>` names the references; `npx moumantai app setup <id>` fills them in.                                                                                                                                                                                   |
-| `app install <id>` installed the wrong thing, or reports `AMBIGUOUS_APP_ID` | The id is in more than one configured catalog, or in none (a token no catalog carries is passed to pnpm as a package name). `npx moumantai registry list`, then re-run with `--from <name>`.                                                                                                                            |
-| `moumantai start` exits 2 with "already running"                            | One host per `$DSH_HOME`. Stop the other one, or point this one at a different `DSH_HOME`.                                                                                                                                                                                                                              |
-| `moumantai app …` exits 2 with a profile mismatch                           | `--profile` on an admin command must name the profile the running host booted — there is only ever one. Drop the flag, or restart the host on that profile.                                                                                                                                                             |
-| `moumantai start` fails on credentials                                      | `npx moumantai init` re-prints which model routes are satisfied; `npx moumantai auth <provider>` fixes it.                                                                                                                                                                                                              |
-| Port 3000 or 5174 already in use                                            | `MOUMANTAI_PORT=<port> npx moumantai start`, then `VITE_WS_URL=ws://localhost:<port> task pwa:dev`.                                                                                                                                                                                                                     |
-| `app migrate-gen` says it could not load the schema                         | The app's own dependencies are not installed. Run `npm install` (or `pnpm install`) in the app package and re-run.                                                                                                                                                                                                      |
-| `app install` fails with `ERR_PNPM_IGNORED_BUILDS`, or on `better-sqlite3`  | pnpm refused a dependency's build script. `npx moumantai init --profile <p>` writes Moumantai's own answers back into the profile's `pnpm-workspace.yaml`; a package the error names that Moumantai does not know is yours to approve there, under `allowBuilds` (`true` to run its script, `false` to skip it).        |
-| An installed app never appears                                              | It is probably `staged` — `npx moumantai app list` shows what it asked for; `app approve <id>` promotes it.                                                                                                                                                                                                             |
-| Plugin apps missing entirely                                                | The submodule is empty — `git submodule update --init`.                                                                                                                                                                                                                                                                 |
+| An app installs but never starts, or `app list` says `needs-setup`          | It declares a secret with no value. `npx moumantai app show <id>` names the references; `npx moumantai app setup <id>` fills them in.                                                                                                                                                                             |
+| `app install <id>` installed the wrong thing, or reports `AMBIGUOUS_APP_ID` | The id is in more than one configured catalog, or in none (a token no catalog carries is passed to pnpm as a package name). `npx moumantai registry list`, then re-run with `--from <name>`.                                                                                                                      |
+| `moumantai start` exits 2 with "already running"                            | One host per `$DSH_HOME`. Stop the other one, or point this one at a different `DSH_HOME`.                                                                                                                                                                                                                        |
+| `moumantai app …` exits 2 with a profile mismatch                           | `--profile` on an admin command must name the profile the running host booted — there is only ever one. Drop the flag, or restart the host on that profile.                                                                                                                                                       |
+| `moumantai start` fails on credentials                                      | `npx moumantai init` re-prints which model routes are satisfied; `npx moumantai auth <provider>` fixes it.                                                                                                                                                                                                        |
+| Port 3000 or 5174 already in use                                            | `MOUMANTAI_PORT=<port> npx moumantai start`, then `VITE_WS_URL=ws://localhost:<port> task pwa:dev`.                                                                                                                                                                                                               |
+| `app migrate-gen` says it could not load the schema                         | The app's own dependencies are not installed. Run `npm install` (or `pnpm install`) in the app package and re-run.                                                                                                                                                                                                |
+| `app install` fails with `ERR_PNPM_IGNORED_BUILDS`, or on `better-sqlite3`  | pnpm refused a dependency's build script. `npx moumantai init --profile <p>` writes Moumantai's own answers back into the profile's `pnpm-workspace.yaml`; a package the error names that Moumantai does not know is yours to approve there, under `allowBuilds` (`true` to run its script, `false` to skip it).  |
+| An installed app never appears                                              | It is probably `staged` — `npx moumantai app list` shows what it asked for; `app approve <id>` promotes it.                                                                                                                                                                                                       |
+| Plugin apps missing entirely                                                | The submodule is empty — `git submodule update --init`.                                                                                                                                                                                                                                                           |
 
 </details>
 

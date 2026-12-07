@@ -114,8 +114,17 @@ private fun ConnectingView(state: GlassesUiState) {
         }
         BasicText(text = msg, style = HudType.Body)
         Spacer(modifier = Modifier.height(14.dp))
-        state.telemetry.lanIp?.let { ip ->
-            BasicText(text = "http://$ip:8765", style = HudType.Caption)
+        BasicText(
+            text = state.serverUrl,
+            style = HudType.Caption,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (BuildConfig.DEBUG) {
+            state.telemetry.lanIp?.let { ip ->
+                Spacer(modifier = Modifier.height(4.dp))
+                BasicText(text = "http://$ip:8765", style = HudType.Caption)
+            }
         }
     }
 }

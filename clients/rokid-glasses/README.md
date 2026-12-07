@@ -4,6 +4,17 @@ Native smart-glasses HUD client for YodaOS-Sprite (Android 12 Go, `480×640 @ 24
 
 ![Rokid Glasses HUD showcase: Launcher, Agent Deck, Market Pulse, and Field Lens](../../docs/rokid-glasses-hud.png)
 
+## Prebuilt APK
+
+Download the signed `moumantai-rokid-glasses-v0.2.1.apk` from [GitHub Releases](https://github.com/xiang-deng/moumantai/releases/latest) to sideload onto Rokid Glasses without installing Android Studio or Gradle:
+
+```bash
+adb install -r moumantai-rokid-glasses-v0.2.1.apk
+adb shell am start -n com.moumantai.glasses/.GlassesMainActivity --es host_url "ws://<your-lan-ip>:3000"
+```
+
+The `--es host_url` extra persists the URL to DataStore immediately. Make sure your host is started with `MOUMANTAI_HOST=<your-lan-ip>` so physical glasses on Wi-Fi can connect.
+
 ## Prerequisites
 
 - **JDK 17** — provisioned by mise (`mise install` at repo root).
@@ -26,12 +37,13 @@ Run from the repo root:
 ```bash
 task rokid-glasses:build                              # default ws://10.0.2.2:3000 (emulator)
 task rokid-glasses:build HOST=ws://<lan-ip>:3000      # cable-free sideload default host URL
+task rokid-glasses:build-release                      # assemble release APK (reads MOUMANTAI_KEYSTORE_* env vars)
 task rokid-glasses:install                            # install debug APK over USB or wireless ADB
 task rokid-glasses:test                               # run JVM unit tests
 task rokid-glasses:format-check                       # verify Spotless + ktlint formatting
 ```
 
-For wireless ADB on the same Wi-Fi network:
+For wireless ADB on the same Wi-Fi network (if port `5555` is not already open, enable USB debugging on the glasses and run `adb tcpip 5555` once over USB):
 
 ```bash
 task rokid-glasses:connect IP=<glasses-ip> [PORT=5555]

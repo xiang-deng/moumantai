@@ -25,6 +25,9 @@ __pycache__/
 
 # Android build artifacts
 *.apk
+*.jks
+*.keystore
+keystore.properties
 
 # Node
 node_modules/

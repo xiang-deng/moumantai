@@ -17,6 +17,9 @@ tasks:
   build:
     desc: 'Build debug APK (pass HOST=ws://<lan-ip>:3000 to bake a default host URL for sideloading)'
     cmds: ['{{.GRADLEW}} :app:assembleDebug {{if .HOST}}-PhostUrl={{.HOST}}{{end}}']
+  build-release:
+    desc: 'Build release APK (reads MOUMANTAI_KEYSTORE_* env vars when signing)'
+    cmds: ['{{.GRADLEW}} :app:assembleRelease {{if .HOST}}-PhostUrl={{.HOST}}{{end}}']
   install:
     desc: 'Install debug APK to connected glasses (USB or wireless ADB)'
     cmds: ['{{.GRADLEW}} :app:installDebug']
@@ -35,7 +38,10 @@ tasks:
       - '{{.ADB}} devices'
   logs:
     desc: 'Stream Moumantai Glasses logcat from connected ADB device'
-    cmds: ['{{.ADB}} logcat -s GlassesMain:V GlassesTransport:V GlassesInput:V GlassesCamera:V GlassesMic:V AndroidRuntime:E']
+    cmds:
+      [
+        '{{.ADB}} logcat -s GlassesMain:V GlassesTransport:V GlassesInput:V GlassesCamera:V GlassesMic:V AndroidRuntime:E',
+      ]
   test:
     desc: 'Run JVM unit tests'
     cmds: ['{{.GRADLEW}} :app:testDebugUnitTest']

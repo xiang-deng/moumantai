@@ -21,6 +21,16 @@ from another layout, or a tap or voice note an older build queued is dropped on
 read without costing the rest of the queue; that build's `offline-voice/` blobs
 are deleted on start.
 
+## Prebuilt APK
+
+Download the signed `moumantai-wear-os-v0.2.1.apk` from [GitHub Releases](https://github.com/xiang-deng/moumantai/releases/latest) to sideload onto a Wear OS 3+ watch (over Wear OS Wireless Debugging) without installing Android Studio or Gradle:
+
+```bash
+adb install -r moumantai-wear-os-v0.2.1.apk
+```
+
+Note: Phone and Watch APKs share `applicationId = "com.moumantai.client"` and the same release signing certificate so Wear OS treats the pair as one app.
+
 ## Prerequisites
 
 - **JDK 17** — provisioned by mise (`mise install` at repo root).
@@ -45,6 +55,7 @@ Run from the repo root:
 
 ```bash
 task wear-os:build          # assembles a debug APK
+task wear-os:build-release  # assembles a release APK (reads MOUMANTAI_KEYSTORE_* env vars when signing)
 task wear-os:install        # installs on a connected Wear device / running watch emulator
 task wear-os:test           # JVM unit tests (wire roundtrip, layout resolution, form semantics)
 task wear-os:clean          # gradle clean
@@ -54,7 +65,7 @@ The watch APK shares `applicationId = "com.moumantai.client"` with the phone cli
 
 ## Configure the host URL
 
-Defaults to `ws://10.0.2.2:3000` (the emulator's loopback to the machine running `npx moumantai start`). To target a physical watch on your LAN, edit the URL through the watch's in-app settings — the value is persisted in DataStore. The URL is the host origin (`ws://host:3000/`), not a path.
+Defaults to `ws://10.0.2.2:3000` (the emulator's loopback to the machine running `npx moumantai start`). To target a physical watch on your LAN, start the host with `MOUMANTAI_HOST=<your-lan-ip> npx moumantai start` (since the default bind is `127.0.0.1:3000`, or expose it over Tailscale Serve at `wss://<host>.<tailnet>.ts.net:8443`) and edit the URL through the watch's in-app settings — the value is persisted in DataStore. The URL is the host origin (`ws://host:3000/`), not a path.
 
 ## Pairing
 

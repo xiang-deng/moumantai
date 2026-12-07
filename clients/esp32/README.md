@@ -84,10 +84,12 @@ task esp32:build
 task esp32:flash
 ```
 
-In another terminal, run the host (the ESP32 connects to it over your LAN):
+In another terminal, run the host bound to your concrete LAN IP so the ESP32 can reach it over Wi-Fi:
 
 ```bash
-npx moumantai start    # the device socket binds ws://0.0.0.0:3000 (MOUMANTAI_PORT)
+# Device socket defaults to 127.0.0.1:3000; bind your concrete LAN IP (DSH forbids 0.0.0.0):
+MOUMANTAI_HOST=<your-LAN-ip> npx moumantai start
+# PowerShell: $env:MOUMANTAI_HOST="<your-LAN-ip>"; npx moumantai start
 ```
 
 ### Configuring WiFi and the host URI on first boot

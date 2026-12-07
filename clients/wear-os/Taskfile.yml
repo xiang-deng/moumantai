@@ -16,6 +16,9 @@ tasks:
   build:
     desc: 'Build debug APK'
     cmds: ['{{.GRADLEW}} :app:assembleDebug']
+  build-release:
+    desc: 'Build release APK (reads MOUMANTAI_KEYSTORE_* env vars when signing)'
+    cmds: ['{{.GRADLEW}} :app:assembleRelease']
   install:
     desc: 'Install debug APK to connected watch/emulator'
     cmds: ['{{.GRADLEW}} :app:installDebug']

@@ -39,6 +39,16 @@ new stamp epoch or generation: a reset, a replaced app, a restarted host). The
 log holds at most 500 rows per app (the 50-row window plus nine pages); a page
 that does not fit keeps its newest rows and ends paging.
 
+## Prebuilt APK
+
+Download the signed `moumantai-android-v0.2.1.apk` from [GitHub Releases](https://github.com/xiang-deng/moumantai/releases/latest) to try the Phone client without installing Android Studio or Gradle. Sideload it directly on Android 9+ or install via ADB:
+
+```bash
+adb install -r moumantai-android-v0.2.1.apk
+```
+
+Then configure the host URL on page 0 (leftmost page) and pair as shown below.
+
 ## Prerequisites
 
 - **JDK 17** — provisioned by mise (`mise install` at repo root).
@@ -60,6 +70,7 @@ Run from the repo root:
 
 ```bash
 task android:build          # assembles a debug APK
+task android:build-release  # assembles a release APK (reads MOUMANTAI_KEYSTORE_* env vars when signing)
 task android:install        # installs on the connected device / running emulator
 task android:test           # JVM unit tests — Wire (protobuf) roundtrip, layout resolution, form semantics
 task android:clean          # gradle clean
@@ -80,6 +91,8 @@ The config screen is the **leftmost page** of the pager (page 0) — swipe all t
 | Emulator (default)           | `ws://10.0.2.2:3000`                                       | Nothing to do — `10.0.2.2` is the emulator's loopback to your machine running `npx moumantai start`. |
 | Physical device              | `ws://<host-LAN-IP>:3000` (e.g. `ws://192.168.1.100:3000`) | Swipe to the config page (page 0), enter the URL. Persisted in DataStore.                            |
 | Genymotion / non-emulator VM | `ws://<host-LAN-IP>:3000`                                  | Same as physical device.                                                                             |
+
+For physical LAN devices, start the host with `MOUMANTAI_HOST=<host-LAN-IP> npx moumantai start` (since `npx moumantai start` defaults to `127.0.0.1:3000`), or expose it over Tailscale Serve (`wss://<host>.<tailnet>.ts.net:8443`).
 
 ## Pairing
 

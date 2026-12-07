@@ -16,8 +16,8 @@ android {
         minSdk = 28
         // YodaOS-Sprite runs Android 12 (API 32, Go / low-RAM).
         targetSdk = 32
-        versionCode = 1
-        versionName = "0.2.0"
+        versionCode = 2
+        versionName = "0.2.1"
 
         // Optional build-time default host URL (pass `-PhostUrl=ws://<lan-ip>:3000`
         // for cable-free sideload builds; keeps LAN IPs out of git).
@@ -27,6 +27,22 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("MOUMANTAI_KEYSTORE_PATH")
+                ?: providers.gradleProperty("moumantai.keystorePath").orNull
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("MOUMANTAI_KEYSTORE_PASSWORD")
+                    ?: providers.gradleProperty("moumantai.keystorePassword").orNull
+                keyAlias = System.getenv("MOUMANTAI_KEY_ALIAS")
+                    ?: providers.gradleProperty("moumantai.keyAlias").orNull
+                keyPassword = System.getenv("MOUMANTAI_KEY_PASSWORD")
+                    ?: providers.gradleProperty("moumantai.keyPassword").orNull
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -34,7 +50,16 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
         }
+    }
+
+    lint {
+        // YodaOS-Sprite runs Android 12 Go (API 32) and this APK is sideloaded via ADB, not distributed on Google Play.
+        disable += "ExpiredTargetSdkVersion"
     }
 
     compileOptions {

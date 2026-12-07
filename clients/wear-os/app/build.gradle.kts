@@ -17,10 +17,26 @@ android {
         applicationId = "com.moumantai.client"
         minSdk = 30
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("MOUMANTAI_KEYSTORE_PATH")
+                ?: providers.gradleProperty("moumantai.keystorePath").orNull
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("MOUMANTAI_KEYSTORE_PASSWORD")
+                    ?: providers.gradleProperty("moumantai.keystorePassword").orNull
+                keyAlias = System.getenv("MOUMANTAI_KEY_ALIAS")
+                    ?: providers.gradleProperty("moumantai.keyAlias").orNull
+                keyPassword = System.getenv("MOUMANTAI_KEY_PASSWORD")
+                    ?: providers.gradleProperty("moumantai.keyPassword").orNull
+            }
+        }
     }
 
     buildTypes {
@@ -30,7 +46,17 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
         }
+    }
+
+    lint {
+        // Upstream AGP 8.7.3 + androidx.lifecycle lint JAR incompatibility on Kotlin K2 UAST
+        // (KaCallableMemberCall IncompatibleClassChangeError); app uses StateFlow, not LiveData.
+        disable += "NullSafeMutableLiveData"
     }
 
     compileOptions {
